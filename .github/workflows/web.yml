@@ -27,5 +27,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx tsc --noEmit -p examples
+      - run: npx tsc --noEmit -p tests
       - run: npm run package
       - run: npm run build

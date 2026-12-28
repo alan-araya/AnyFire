@@ -177,6 +177,8 @@ este notebook cai para ~10 fps).
 - Mexeu na API do addon (`AnyFire`, `AnyFireBurnable`, explosão, projétil)? Rode `tools/anyfire/api.gd` nos três renderizadores
   (comandos no topo dele): chama cada função no `_ready()` e antes de o nó entrar na árvore, e diz OK ou FALHOU. Num projeto
   vazio o vsync é o comum, e o teste falha por lentidão: use `--disable-vsync --max-fps 60`.
+- Mexeu no que acontece quando um fogo some, muda ou troca de lugar? `tools/anyfire/vida.gd` (nos três renderizadores; é a parte do
+  `web/tests/life.ts` que vale aqui).
 - Mexeu na explosão? `tools/anyfire/explosao.gd` detona com passo fixo e grava uma folha nos instantes pedidos
   (`--fixed-fps 60 ... --times=0.05,0.2,0.5,1.2,2.6 --sheet=5`, `--noite`, `--y=<altura>`, `--set=`, `--exp=`, `--profile-ms`).
   Olhe também a câmera lenta e os três renderizadores. As imagens das partículas saem de `tools/anyfire/sprites.py`.

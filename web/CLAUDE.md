@@ -28,7 +28,7 @@ de desenho (`.gdshaderinc`) de lá são convertidos para WGSL e, as de desenho, 
 | `npm run parity` | a física: repete no WebGPU os passos gravados no Godot e compara o gás (30 casos, uns 25 s) |
 | `npm run logic` | a lógica dos nós: os números que cada um manda para a GPU são os do Godot; explosões, pela imagem |
 | `npm run burn`, `npm run contact` | tempos de queima de dez objetos; a que distância o fogo acende o vizinho |
-| `npm run api` | a API pública, 51 itens |
+| `npm run api` | a API pública e as idas e vindas (apagar, esconder, liberar num evento, trocar de servidor, clonar), 110 itens. `-- life som`: só uma parte |
 | `npm run profiles` | os perfis em `.tres` vão ao Godot e voltam iguais |
 | `npm run site` | gera o site, serve num subcaminho e abre todas as páginas |
 | `npm run i18n` | todo texto tem tradução em pt e es |
@@ -49,6 +49,9 @@ O caminho do Godot e do Chrome pode vir de `GODOT=` e `CHROME=`.
   propósito, muda nas duas.
 - Código e comentários do pacote em inglês; exemplos, testes e ferramentas em português. Texto na tela passa por `tr()`, em inglês, e a
   tradução vai para `examples/src/web.pt.json` e `web.es.json` (os do Godot vêm dos `.po`).
+- **O que o pacote põe na cena sai por `discard()`** (`registry.ts`), nunca só por `removeFromParent()`: o three.js guarda o que preparou
+  para desenhar cada malha até ela se despedir.
+- **Quem ouve um evento é o jogo, e ele pode liberar o próprio nó.** Depois de um `dispatchEvent`, confira se `this._server` ainda é o mesmo.
 - **Olhe o resultado** (`npm run shots -- campfire`) e **meça antes de dizer que ficou mais rápido** (`npm run perf`, sem mais nada
   usando a placa: duas medidas ao mesmo tempo dão números errados).
 
@@ -66,6 +69,12 @@ O caminho do Godot e do Chrome pode vir de `GODOT=` e `CHROME=`.
 - Energia de luz do Godot × π = intensidade do three.js. O difuso do Godot é Burley; o do three.js, Lambert.
 - O jato turbulento é caótico: duas execuções iguais acabam com redemoinhos diferentes. Compare célula a célula só no começo (passo
   30) e, no fim, os totais.
+- As marcas de tempo da GPU contam também a espera pelo desenho do quadro anterior: numa cena cheia, um passo de 6,5 ms aparece como 10.
+  O custo de um passo se mede com a fila cheia (`npm run bench`).
+- O three.js não desenha a profundidade antes da cor. Vegetação densa com muitas luzes paga a conta de cada camada escondida: desenhe a
+  profundidade primeiro (`scatter`, em `examples/src/world.ts`).
+- Fogos 2D iguais e parados dividem quatro simulações. Quem deixa de ser igual (apagado, mais fraco, em movimento) sai com uma cópia da chama
+  (`Cards.part`): propriedade nova que mude a chama 2D entra em `_burnsLike`, aqui e no addon.
 - A textura do solver chega ao three.js por `ExternalTexture` (`tsl.ts`, `wrapTexture`). É o único ponto que depende de como o three.js trata
   textura alheia: confira ali ao subir de versão.
 - No Git Bash, um argumento que começa com `/` vira caminho do Windows (`/editor.html` → `C:/Program Files/Git/editor.html`).

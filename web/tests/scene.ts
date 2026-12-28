@@ -73,7 +73,7 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 		camera.quaternion.setFromRotationMatrix(camera.matrix);
 	};
 	server?.dispose();
-	server = new AnyFireServer(renderer, scene, camera, { assets: '/anyfire/', sound: false, quality: 'high', maxShadows: options.shadows ? 1 : 0 });
+	server = new AnyFireServer(renderer!, scene, camera, { assets: '/anyfire/', sound: false, quality: 'high', maxShadows: options.shadows ? 1 : 0 });
 	server.wind.set(...(info.wind as [number, number, number]));
 	const props = Object.fromEntries(Object.entries(info.props).map(([k, v]) => [camel(k), v])) as Partial<AnyFireProps>;
 	const settings: Partial<AnyFireProps> = { mode: info.card ? 'card' : 'volume', seed: info.seed, sparksEnabled: info.sparks, shadowEnabled: options.shadows ?? false, ...props };

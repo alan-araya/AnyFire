@@ -170,6 +170,8 @@ physics.link(body, crate);      // the crate moves with its body
 physics.step(delta);            // once per frame, before server.update()
 ```
 
+(If your game already steps the world, call `physics.sync()` after it instead.)
+
 For any other engine, write an object with the function `raycast` and, if you want, `blast` and `throw`: see the type
 `PhysicsAdapter`. An object with a method `onBlast(from, power)` is told when a blast reaches it.
 
@@ -222,7 +224,27 @@ const mine = AnyFireProfile.parse(await (await fetch('/my_fire.tres')).text()); 
 | `wind` | none | wind for the whole world, added to the `AnyFireWind` nodes |
 | `timeScale`, `paused` | 1, off | slow motion and pause |
 
-COSTS
+One campfire, per simulated step (there are 60 per second, at any frame rate):
+
+| Quality | Cells | RTX 4060 laptop | Intel UHD |
+|---|---|---|---|
+| `'low'` | 0.17 million | 0.3 ms | 2.9 ms |
+| `'medium'` | 0.54 million | 0.6 ms | 7.4 ms |
+| `'high'` | 1.25 million | 0.8 ms | |
+| `'ultra'` | 3.4 million | 1.8 ms | |
+
+The scenes of the examples, with ground, trees, grass, shadows and bloom, a few seconds after everything caught fire:
+
+| Scene | 3D fires | RTX 4060 laptop, `'high'`, 1600×900 | Intel UHD, `'auto'` (`'low'`), 1280×720 |
+|---|---|---|---|
+| campfire | 1 | 240 fps (limit of the screen) | 33 fps |
+| burning house | 1 | 169 fps | 30 fps |
+| hundred torches | 4 to 13, the others 2D | 175 fps | 17 fps |
+| flamethrower | 6 | 108 fps | 20 fps |
+| nine large objects at full blaze | 9 | 53 fps | 17 fps |
+
+A campfire takes 37 MB of video memory at high quality; the nine objects, 252 MB. In JavaScript all the fires of a scene take
+0.3 to 2 ms per frame.
 
 ## Tips
 
@@ -248,6 +270,8 @@ COSTS
   turn off `castShadow` on the thing that carries the fire.
 - **Two GPUs in one laptop?** Browsers on Windows ignore the request for the fast one. Choose it for the browser in
   Settings → System → Display → Graphics.
+- **More of the same.** `server.prefab()` loads each model once and shares it, so call it again for every copy. `clone()` works
+  too, for a single node or for an object with its `AnyFireBurnable` inside.
 - **Sound** starts with the first click or key, as browsers demand. `server.sounds.volume` and `server.sounds.enabled`
   control it; `sound: false` in the options leaves it out.
 

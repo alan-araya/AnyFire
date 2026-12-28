@@ -1,6 +1,7 @@
 # Plano: AnyFire em Godot e em three.js
 
-28/12/2026 · aprovado, em andamento na branch `feat/threejs`. O andamento está na tabela das [fases](#fases).
+28/12/2026 · feito, na branch `feat/threejs`: as sete [fases](#fases) estão prontas. Falta publicar, que [depende de você](#o-que-depende-de-você).
+Como foi: [devblog](devblog/2026-12-28-threejs.md).
 
 ## A ideia
 
@@ -143,7 +144,7 @@ Cada fase termina em algo que dá para abrir e ver, com um commit próprio na me
 | **3. Coisas que queimam** ✔ | `AnyFireBurnable`, carvão, água | abrem os objetos, a casa e o lança-chamas, com os tempos de queima do Godot |
 | **4. Explosões** ✔ | explosão, partículas, bola de fogo, barril, adaptador de física | abrem a explosão e a bola de fogo |
 | **5. Sem WebGPU** ✔ | chama de ruído e queima na CPU | as nove cenas abrem em WebGL 2 |
-| **6. Publicação** | menu em três idiomas, site de exemplos, página de comparação, documentação, pacote npm | dá para instalar num projeto vazio e seguir o README |
+| **6. Publicação** ✔ | menu em três idiomas, site de exemplos, página de comparação, documentação, pacote npm | dá para instalar num projeto vazio e seguir o README |
 
 As fases 3 e 4 não dependem uma da outra. Depois da 2, já dá para publicar uma versão alfa.
 
@@ -184,7 +185,8 @@ O primeiro teste pode rodar no GitHub Actions. O segundo precisa de uma placa de
 1. A arquitetura e a ordem das fases: aprovadas em 28/12/2026, com uma pasta por engine.
 2. Os pacotes do npm: aprovados junto com o plano. A fase 0 não precisa de nenhum. A fase 1 usa `three` (19 MB), `@types/three` (2 MB),
    `typescript` (4 MB) e `vite` (3 MB, fora as dependências dele); a 4, `@dimforge/rapier3d-compat` (15 MB).
-3. Só na fase 6: publicar no npm e no GitHub Pages, que dependem da sua conta. Hoje o nome `anyfire` está livre no npm.
+3. Publicar no npm e no GitHub Pages, que dependem da sua conta. O nome `anyfire` estava livre no npm em 28/12/2026. O pacote já se
+   instala num projeto vazio (`npm run install-test`), e o site já abre num subcaminho (`npm run site`).
 
 ## Uma correção feita na fase 0
 
