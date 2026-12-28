@@ -10,8 +10,9 @@ Fogo simulado na GPU, em duas partes que não dependem uma da outra:
   até ele derreter, virar cinza ou ficar em brasa. A outra cena dela é `scenes/corredor.tscn`: um corredor de castelo com
   dez tochas de parede, percorrido com câmera livre (WASD + mouse). Fora a seção "AnyFire", este arquivo fala dela.
 
-O projeto abre no menu (`scenes/menu.tscn`), Tab passa para a próxima cena e Esc volta. A pasta local (`GodotFireDemo`) e o
-repositório no GitHub (`game.godot-fire-simulation`) continuam com os nomes antigos.
+O projeto abre no menu (`scenes/menu.tscn`), Tab passa para a próxima cena e Esc volta. No GitHub ele é
+`alan-araya/AnyFire` (até dezembro de 2026, `game.godot-fire-simulation`; os links antigos redirecionam), com a branch
+principal `master`. A pasta local (`GodotFireDemo`) continua com o nome antigo.
 Não é jogo. O que importa é a **simulação de fluido** (gás, fumaça, combustível) e as
 **partículas** (brasas) rodando na GPU, vistas de qualquer ângulo.
 
@@ -19,9 +20,10 @@ A Dracarys é o porte para Godot do `D:\Godot Global\FireDemo` (three.js + WebGP
 O original continua sendo a referência de comportamento dela: na dúvida sobre uma constante ou
 uma etapa do solver, leia o arquivo correspondente em `FireDemo/src` (tabela no fim).
 
-Documentos: `README.md` / `README.pt-BR.md` (o projeto), `addons/anyfire/README.md` (manual do addon, em inglês),
-`docs/DRACARYS.md` / `.pt-BR.md` (a simulação grande), `docs/PHYSICS.md` / `docs/FISICA.md` (a física dela, com PDF gerado por
-`docs/fisica/gerar_pdf.py`), `docs/devblog/` (interno, em português).
+Documentos: `README.md` / `README.pt-BR.md` / `README.es.md` (o projeto; mudou um, mude os três),
+`addons/anyfire/README.md` (manual do addon, em inglês), `docs/fire-physics-behind.md` / `.pt-BR.md` (a simulação grande;
+chamava-se `DRACARYS.md`), `docs/PHYSICS.md` / `docs/FISICA.md` (as equações dela, com PDF gerado por
+`docs/fisica/gerar_pdf.py`: mudou o texto ou um link, refaça o PDF), `docs/devblog/` (interno, em português).
 
 ## Alvo
 

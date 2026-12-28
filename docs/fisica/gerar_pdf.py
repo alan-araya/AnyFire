@@ -31,7 +31,7 @@ CHROMES = [
 
 # No PDF, link para outro arquivo do projeto aponta para o repositório (relativo, ele viraria o
 # caminho desta máquina).
-REPOSITORIO = "https://github.com/alan-araya/game.godot-fire-simulation/blob/master/"
+REPOSITORIO = "https://github.com/alan-araya/AnyFire/blob/master/"
 
 KATEX = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist"
 
