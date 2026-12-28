@@ -1,13 +1,13 @@
 # 🔥 AnyFire
 
+**English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
+
 **Real-time simulated fire for Godot 4.8: drop it in a scene and it moves, lights, spreads and burns things down**
 
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Compute shaders](https://img.shields.io/badge/fluid-compute%20shaders-ac162c?style=for-the-badge&logo=vulkan&logoColor=white)](docs/PHYSICS.md)
 [![MIT](https://img.shields.io/badge/license-MIT-ff7a1a?style=for-the-badge)](LICENSE)
 [![Built with Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://claude.ai/code)
-
-*English · [Português](README.pt-BR.md)*
 
 ![A swung torch, a fireball, an explosion, a flamethrower, a burning house and a dragon](docs/media/anyfire.webp)
 
@@ -18,14 +18,14 @@ In this repository:
 
 - **the addon** ([`addons/anyfire`](addons/anyfire/README.md)): self-contained, MIT, 14 prefabs ready to copy into your project;
 - **nine scenes** that show it at work, with a menu in English, Portuguese and Spanish;
-- **[Dracarys](docs/DRACARYS.md)**, where it all began: a dragon in a 14-million-cell simulation, and a castle corridor
-  lit by ten simulated torches.
+- **Dracarys**, where it all began: a dragon in a 14-million-cell simulation, and a castle corridor lit by ten simulated
+  torches. [Fire physics behind AnyFire](docs/fire-physics-behind.md) shows how they work.
 
 **Author:** Alan Araya. Code produced with Claude, in Claude Code sessions.
 
 ## Use it in your project
 
-1. Copy the `addons/anyfire` folder into your project.
+1. Get [the repository](https://github.com/alan-araya/AnyFire) and copy its `addons/anyfire` folder into your project.
 2. Drag a prefab from `addons/anyfire/prefabs` into a 3D scene. It already burns there, in the editor.
 
 There is no autoload, no compositor and nothing to add to the camera. From code:
@@ -78,7 +78,7 @@ Open the project and press F5, or run `godot --path .` in its folder.
 | ![](assets/ui/menu/galeria.jpg)<br>**Gallery**<br>every ready-made fire, from candle to rocket | ![](assets/ui/menu/tocha.jpg)<br>**Hand torch**<br>swing it with the mouse: the 3D flame next to the 2D one | ![](assets/ui/menu/fogueira.jpg)<br>**Campfire**<br>a clearing at night, with embers and smoke |
 | ![](assets/ui/menu/bola.jpg)<br>**Fireball**<br>throw it: it explodes, pushes and sets fire | ![](assets/ui/menu/explosao.jpg)<br>**Explosion**<br>chain reaction, also in slow motion | ![](assets/ui/menu/objetos.jpg)<br>**Burning objects**<br>click a tree, the hay, the cart or a crate to light it; `Shift` + click throws water |
 | ![](assets/ui/menu/casa.jpg)<br>**The house**<br>from the door to the roof, until only the frame stands | ![](assets/ui/menu/lanca.jpg)<br>**Flamethrower**<br>the stream hits, wraps around and ignites | ![](assets/ui/menu/cem.jpg)<br>**Hundred torches**<br>performance test, up to 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/DRACARYS.md)**<br>the dragon and the big simulation | ![](assets/ui/menu/corredor.jpg)<br>**[Torch corridor](docs/DRACARYS.md#the-castle-corridor)**<br>ten volumetric torches and steel shields | |
+| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.md)**<br>the dragon and the big simulation | ![](assets/ui/menu/corredor.jpg)<br>**[Torch corridor](docs/fire-physics-behind.md#the-castle-corridor)**<br>ten volumetric torches and steel shields | |
 
 Each scene shows its own keys. In all of them: `Tab` next scene, `H` hide the interface, `F11` full screen, `Esc` menu.
 The language and the quality of the fire are chosen in the menu.
@@ -119,8 +119,12 @@ that keeps the air from being compressed (staggered grid). The picture comes fro
 colour of a heated black body (Planck's law). Empty blocks are skipped, and each pixel works together with its three
 neighbours to take four times the samples for the price of one.
 
-[The Physics Behind AnyFire](docs/PHYSICS.md) ([PDF](docs/PHYSICS.pdf)) explains the equations, one by one and in plain
-words, with pictures with and without each step.
+Two documents go further:
+
+- [Fire physics behind AnyFire](docs/fire-physics-behind.md): the big simulation as a whole, with the dragon, the castle
+  corridor, what fire does to rock, wood and iron, and what each quality preset costs;
+- [The Physics Behind AnyFire](docs/PHYSICS.md) ([PDF](docs/PHYSICS.pdf)): the equations, one by one and in plain words,
+  with pictures with and without each step.
 
 ## What is where
 
@@ -129,9 +133,9 @@ words, with pictures with and without each step.
 | `addons/anyfire` | the addon: nodes (`src`), shaders, prefabs, profiles, sounds and models |
 | `scenes/anyfire`, `scripts/demos` | the nine AnyFire scenes |
 | `scenes/menu.tscn`, `scripts/ui`, `translations` | menu, interface and languages |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/DRACARYS.md) and the torch corridor, with a solver of their own |
+| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.md) and the torch corridor, with a solver of their own |
 | `tools` | what builds the models, the textures, the sounds, the scenes and the pictures, and the test benches |
-| `docs` | the physics, Dracarys and the [devblog](docs/devblog/README.md) (in Portuguese) |
+| `docs` | the [fire physics](docs/fire-physics-behind.md), the [equations](docs/PHYSICS.md) and the [devblog](docs/devblog/README.md) (in Portuguese) |
 
 [`CLAUDE.md`](CLAUDE.md) has the working rules, the test commands and a file-by-file map (in Portuguese). Scenes also take
 arguments: `godot --path . -- --cena=objetos --q=ultra --lang=es` opens one directly, and `--cena=list` prints the names.
@@ -143,7 +147,8 @@ arguments: `godot --path . -- --cena=objetos --q=ultra --lang=es` opens one dire
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): the demo of a 2D fluid on a billboard that inspired the 2D mode. No code or
   assets from it are used.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): how the pixels of a quad share samples.
-- The papers and projects behind the solver are listed [with Dracarys](docs/DRACARYS.md#references).
+- The papers and projects behind the solver are listed in
+  [Fire physics behind AnyFire](docs/fire-physics-behind.md#references).
 
 [`ASSETS_LICENSES.md`](ASSETS_LICENSES.md) records where every model, texture and sound comes from. All of them were made
 for this project.

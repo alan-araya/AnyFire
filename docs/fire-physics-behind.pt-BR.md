@@ -1,24 +1,25 @@
-# Dracarys: o dragão e o corredor do castelo
+# A física do fogo por trás do AnyFire: o dragão e o corredor do castelo
 
-*[English](DRACARYS.md) · Português · [voltar ao AnyFire](../README.pt-BR.md)*
+*[English](fire-physics-behind.md) · Português · [voltar ao AnyFire](../README.pt-BR.md)*
 
 > **Origem:** o AnyFire começou aqui, como porte para o Godot do meu projeto Web
 > **[Dracarys em three.js + WebGPU](https://github.com/alan-araya/ai.fable5_2.fire-simulation)**
 > ([demo ao vivo](https://ai-fable5-2-fire-simulation.vercel.app/)): mesmo solver, mesmas constantes e
 > mesma cena, com grade escalonada, sombra por ray tracing e pós-processamento de cinema a mais.
 
-Um dragão cospe fogo num alvo (uma pedra, uma tora de madeira, um escudo de ferro ou um boneco atrás de um escudo) até ele
-derreter, virar cinza ou ficar em brasa. É uma **simulação de fluido 3D** só, grande (gás quente, fumaça e combustível),
-rodando inteira na GPU e desenhada por **raymarching volumétrico** com a cor de um corpo negro aquecido. As brasas são
-partículas de GPU arrastadas pelo próprio campo de velocidade do fluido.
+Na cena **Dracarys**, um dragão cospe fogo num alvo (uma pedra, uma tora de madeira, um escudo de ferro ou um boneco atrás
+de um escudo) até ele derreter, virar cinza ou ficar em brasa. É uma **simulação de fluido 3D** só, grande (gás quente,
+fumaça e combustível), rodando inteira na GPU e desenhada por **raymarching volumétrico** com a cor de um corpo negro
+aquecido. As brasas são partículas de GPU arrastadas pelo próprio campo de velocidade do fluido.
 
 **Autor:** Alan Araya. O original e este porte foram produzidos pelo Claude Fable 5.2 em sessões do Claude Code.
 
-Estas duas cenas têm um solver próprio, ajustado para um fogo só e muito detalhado. Os fogos para copiar para o seu
-projeto estão no [addon](../addons/anyfire/README.md).
+O dragão e o corredor do castelo dividem um solver próprio, ajustado para um fogo muito detalhado. Os fogos para copiar
+para o seu projeto estão no [addon](../addons/anyfire/README.md).
 
-**[A Física por trás do AnyFire](FISICA.md)** ([PDF](FISICA.pdf)) explica em palavras simples as equações, o algoritmo
-central e cada etapa com e sem.
+Esta página mostra essa simulação grande por inteiro: o algoritmo, o que queima, o corredor, como rodar e quanto custa.
+Para as equações, uma a uma e em palavras simples, com imagens com e sem cada etapa, leia
+**[A Física por trás do AnyFire](FISICA.md)** ([PDF](FISICA.pdf)).
 
 | | |
 |---|---|

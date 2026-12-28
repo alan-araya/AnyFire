@@ -6,7 +6,7 @@
 
 > AnyFire grew out of a web project by the same author:
 > **[Dracarys in three.js + WebGPU](https://github.com/alan-araya/ai.fable5_2.fire-simulation)**.
-> The [Dracarys scene](DRACARYS.md), its port to Godot, follows that solver, its constants and its
+> The [Dracarys scene](fire-physics-behind.md), its port to Godot, follows that solver, its constants and its
 > scene step by step, and adds the staggered grid, ray-traced shadows and cinematic
 > post-processing. The numbers and pictures below come from that scene; the fires of the
 > [addon](../addons/anyfire/README.md) run the same physics in small boxes.

@@ -1,24 +1,25 @@
-# Dracarys: the dragon and the castle corridor
+# Fire physics behind AnyFire: the dragon and the castle corridor
 
-*English · [Português](DRACARYS.pt-BR.md) · [back to AnyFire](../README.md)*
+*English · [Português](fire-physics-behind.pt-BR.md) · [back to AnyFire](../README.md)*
 
 > **Origin:** AnyFire started here, as a port to Godot of my web project
 > **[Dracarys in three.js + WebGPU](https://github.com/alan-araya/ai.fable5_2.fire-simulation)**
 > ([live demo](https://ai-fable5-2-fire-simulation.vercel.app/)): same solver, same constants and
 > same scene, plus a staggered grid, ray-traced shadows and cinematic post-processing.
 
-A dragon breathes fire on a target (a rock, a wooden post, an iron shield or a dummy behind a shield) until it melts,
-burns to ash or glows red-hot. It is one big **3D fluid simulation** (hot gas, smoke and fuel) running entirely on the
-GPU, rendered by **volumetric raymarching** with the color of a heated blackbody. The embers are GPU particles carried by
-the fluid's own velocity field.
+In the **Dracarys** scene a dragon breathes fire on a target (a rock, a wooden post, an iron shield or a dummy behind a
+shield) until it melts, burns to ash or glows red-hot. It is one big **3D fluid simulation** (hot gas, smoke and fuel)
+running entirely on the GPU, rendered by **volumetric raymarching** with the color of a heated blackbody. The embers are
+GPU particles carried by the fluid's own velocity field.
 
 **Author:** Alan Araya. The original and this port were produced by Claude Fable 5.2 in Claude Code sessions.
 
-These two scenes have a solver of their own, tuned for a single, very detailed fire. The fires you can copy to your
-project are in the [addon](../addons/anyfire/README.md).
+The dragon and the castle corridor share a solver of their own, tuned for very detailed fire. The fires you can copy to
+your project are in the [addon](../addons/anyfire/README.md).
 
-**[The Physics Behind AnyFire](PHYSICS.md)** ([PDF](PHYSICS.pdf)) explains the equations, the core algorithm and each step
-with and without, in plain words.
+This page shows that big simulation as a whole: the algorithm, the things that burn, the corridor, how to run it and what
+it costs. For the equations, one by one and in plain words, with pictures with and without each step, read
+**[The Physics Behind AnyFire](PHYSICS.md)** ([PDF](PHYSICS.pdf)).
 
 | | |
 |---|---|

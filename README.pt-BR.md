@@ -1,13 +1,13 @@
 # 🔥 AnyFire
 
+[English](README.md) · **Português (Brasil)** · [Español](README.es.md)
+
 **Fogo simulado em tempo real para o Godot 4.8: é só pôr na cena que ele se mexe, ilumina, se espalha e queima as coisas**
 
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![Compute shaders](https://img.shields.io/badge/fluido-compute%20shaders-ac162c?style=for-the-badge&logo=vulkan&logoColor=white)](docs/FISICA.md)
 [![MIT](https://img.shields.io/badge/licença-MIT-ff7a1a?style=for-the-badge)](LICENSE)
 [![Feito com Claude Code](https://img.shields.io/badge/feito%20com-Claude%20Code-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://claude.ai/code)
-
-*[English](README.md) · Português*
 
 ![Uma tocha em movimento, uma bola de fogo, uma explosão, um lança-chamas, uma casa em chamas e um dragão](docs/media/anyfire.webp)
 
@@ -19,14 +19,14 @@ Neste repositório:
 - **o addon** ([`addons/anyfire`](addons/anyfire/README.md), em inglês): não depende de mais nada, licença MIT, 14 prefabs
   prontos para copiar para o seu projeto;
 - **nove cenas** que mostram o addon em uso, com menu em inglês, português e espanhol;
-- **[Dracarys](docs/DRACARYS.pt-BR.md)**, onde tudo começou: um dragão numa simulação de 14 milhões de células e um
-  corredor de castelo com dez tochas simuladas.
+- **Dracarys**, onde tudo começou: um dragão numa simulação de 14 milhões de células e um corredor de castelo com dez
+  tochas simuladas. [A física do fogo por trás do AnyFire](docs/fire-physics-behind.pt-BR.md) mostra como funcionam.
 
 **Autor:** Alan Araya. Código produzido com o Claude, em sessões do Claude Code.
 
 ## Usar no seu projeto
 
-1. Copie a pasta `addons/anyfire` para o seu projeto.
+1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `addons/anyfire` para o seu projeto.
 2. Arraste um prefab de `addons/anyfire/prefabs` para uma cena 3D. Ele já queima ali mesmo, no editor.
 
 Não tem autoload nem compositor, e não precisa mexer na câmera. Por código:
@@ -79,7 +79,7 @@ Abra o projeto e aperte F5, ou rode `godot --path .` na pasta dele. O menu come�
 | ![](assets/ui/menu/galeria.jpg)<br>**Galeria**<br>todos os fogos prontos, da vela ao foguete | ![](assets/ui/menu/tocha.jpg)<br>**Tocha na mão**<br>balance com o mouse: a chama 3D ao lado da 2D | ![](assets/ui/menu/fogueira.jpg)<br>**Fogueira**<br>uma clareira à noite, com brasas e fumaça |
 | ![](assets/ui/menu/bola.jpg)<br>**Bola de fogo**<br>jogue: ela explode, empurra e põe fogo | ![](assets/ui/menu/explosao.jpg)<br>**Explosão**<br>reação em cadeia, também em câmera lenta | ![](assets/ui/menu/objetos.jpg)<br>**Objetos em chamas**<br>clique na árvore, no feno, na carroça ou no caixote para acender; `Shift` + clique joga água |
 | ![](assets/ui/menu/casa.jpg)<br>**A casa**<br>da porta ao telhado, até sobrar só a estrutura | ![](assets/ui/menu/lanca.jpg)<br>**Lança-chamas**<br>o jato bate, contorna e põe fogo | ![](assets/ui/menu/cem.jpg)<br>**Cem tochas**<br>teste de desempenho, até 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/DRACARYS.pt-BR.md)**<br>o dragão e a simulação grande | ![](assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/DRACARYS.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
+| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.pt-BR.md)**<br>o dragão e a simulação grande | ![](assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/fire-physics-behind.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
 
 Cada cena mostra as suas teclas. Em todas: `Tab` próxima cena, `H` esconde a interface, `F11` tela cheia, `Esc` menu.
 O idioma e a qualidade do fogo se escolhem no menu.
@@ -120,8 +120,12 @@ a pressão que impede o ar de ser comprimido (grade escalonada). A imagem sai de
 corpo negro aquecido (lei de Planck). Os blocos vazios são pulados, e cada pixel trabalha junto com os três vizinhos para
 ter quatro vezes mais amostras pelo preço de uma.
 
-[A Física por trás do AnyFire](docs/FISICA.md) ([PDF](docs/FISICA.pdf)) explica as equações, uma a uma e em palavras
-simples, com imagens com e sem cada etapa.
+Dois documentos vão mais fundo:
+
+- [A física do fogo por trás do AnyFire](docs/fire-physics-behind.pt-BR.md): a simulação grande por inteiro, com o dragão,
+  o corredor do castelo, o que o fogo faz com a pedra, a madeira e o ferro, e quanto custa cada nível de qualidade;
+- [A Física por trás do AnyFire](docs/FISICA.md) ([PDF](docs/FISICA.pdf)): as equações, uma a uma e em palavras simples,
+  com imagens com e sem cada etapa.
 
 ## O que tem em cada pasta
 
@@ -130,9 +134,9 @@ simples, com imagens com e sem cada etapa.
 | `addons/anyfire` | o addon: nós (`src`), shaders, prefabs, perfis, sons e modelos |
 | `scenes/anyfire`, `scripts/demos` | as nove cenas do AnyFire |
 | `scenes/menu.tscn`, `scripts/ui`, `translations` | menu, interface e idiomas |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/DRACARYS.pt-BR.md) e o corredor das tochas, com um solver próprio |
+| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.pt-BR.md) e o corredor das tochas, com um solver próprio |
 | `tools` | o que gera os modelos, as texturas, os sons, as cenas e as imagens, e as bancadas de teste |
-| `docs` | a física, o Dracarys e o [devblog](docs/devblog/README.md) |
+| `docs` | a [física do fogo](docs/fire-physics-behind.pt-BR.md), as [equações](docs/FISICA.md) e o [devblog](docs/devblog/README.md) |
 
 O [`CLAUDE.md`](CLAUDE.md) tem as regras de trabalho, os comandos de teste e o mapa arquivo a arquivo. As cenas também
 aceitam argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=pt` abre uma direto, e `--cena=list` mostra os nomes.
@@ -145,7 +149,8 @@ aceitam argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=pt` abre 
   o modo 2D. Nenhum código nem asset dela é usado aqui.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): como os quatro pixels vizinhos dividem
   as amostras.
-- Os artigos e projetos por trás do solver estão [junto do Dracarys](docs/DRACARYS.pt-BR.md#referências).
+- Os artigos e projetos por trás do solver estão em
+  [A física do fogo por trás do AnyFire](docs/fire-physics-behind.pt-BR.md#referências).
 
 O [`ASSETS_LICENSES.md`](ASSETS_LICENSES.md) registra a origem de cada modelo, textura e som. Todos foram feitos para este
 projeto.
