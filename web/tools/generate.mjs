@@ -103,7 +103,7 @@ ${show('SPARKS', 'Params of sparks.glsl: the sparks of one fire.', layout(block(
 // ---------------------------------------------------------------- 4. funções de desenho
 
 // Nos shaders de desenho, o renderizador é um #if do Godot: aqui vale sempre o completo.
-const defines = { CURRENT_RENDERER: 2, RENDERER_COMPATIBILITY: 0, RENDERER_MOBILE: 1, RENDERER_FORWARD_PLUS: 2 };
+const defines = { TAU: '6.283185307179586', PI: '3.141592653589793', CURRENT_RENDERER: 2, RENDERER_COMPATIBILITY: 0, RENDERER_MOBILE: 1, RENDERER_FORWARD_PLUS: 2 };
 const find = (name) => path.join(SHADERS, path.basename(name));
 const DRAW = [
 	{ file: 'anyfire_volume_march.gdshaderinc', prefix: 'volume_', entries: ['march'], freeze: { share_quad: true } },
@@ -111,6 +111,12 @@ const DRAW = [
 	{ file: 'anyfire_spark_motion.gdshaderinc', prefix: 'spark_', entries: ['spark_corner', 'spark_shape'] },
 	{ file: 'anyfire_ember_glow.gdshaderinc', prefix: 'ember_', entries: ['ember_glow'] },
 	{ file: 'anyfire_char.gdshaderinc', prefix: 'char_', entries: ['char_hole', 'char_look'] },
+	{ file: 'anyfire_blast_sparks.gdshaderinc', prefix: 'blast_', entries: ['blast_spark', 'blast_spark_light'] },
+	{ file: 'anyfire_blast_debris.gdshaderinc', prefix: 'blast_', entries: ['blast_piece', 'blast_piece_glow'] },
+	{ file: 'anyfire_blast_puffs.gdshaderinc', prefix: 'blast_', entries: ['blast_puff', 'blast_quad', 'blast_picture', 'blast_flash'] },
+	{ file: 'anyfire_blast_puffs.gdshaderinc', prefix: 'puff_', entries: ['puff_paint', 'puff_lit'] },
+	{ file: 'anyfire_scorch.gdshaderinc', prefix: 'scorch_', entries: ['scorch_look'] },
+	{ file: 'anyfire_shockwave.gdshaderinc', prefix: 'shock_', entries: ['shock_look'] },
 ];
 const draw = [];
 for (const d of DRAW) {

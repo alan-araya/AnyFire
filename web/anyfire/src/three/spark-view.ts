@@ -39,9 +39,10 @@ export class SparkView {
 		parent.add(this.mesh);
 	}
 
-	update(): void {
-		this.mesh.geometry.instanceCount = this.pool.top;
-		this.mesh.visible = this.pool.top > 0;
+	/** `warm`: draw it even if there is nothing to see, so that its program is ready. */
+	update(warm: boolean): void {
+		this.mesh.geometry.instanceCount = Math.max(this.pool.top, warm ? 1 : 0);
+		this.mesh.visible = this.pool.top > 0 || warm;
 	}
 
 	dispose(): void {

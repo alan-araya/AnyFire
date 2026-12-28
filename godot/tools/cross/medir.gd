@@ -12,7 +12,8 @@ const PROFILES := "res://addons/anyfire/profiles/"
 ## O gás também é gravado neste passo, quando as contas ainda têm de coincidir célula a célula.
 const EARLY := 30
 ## caso: perfil, passos e o que muda no nó. "move" anda com o fogo; "card" usa a versão 2D; "object" queima
-## um objeto das cenas de exemplo (grava também os parâmetros e o fim do campo de queima).
+## um objeto das cenas de exemplo (grava também os parâmetros e o fim do campo de queima); "blast" detona o
+## prefab da explosão, com o sorteio das partículas fixo, e grava a imagem nos quadros de "shots".
 const CASES := {
 	"arcane": {"profile": "arcane", "steps": 90},
 	"barrel_fire": {"profile": "barrel_fire", "steps": 90},
@@ -36,6 +37,8 @@ const CASES := {
 	"burn_crate": {"object": "caixote", "steps": 300, "at": [0.0, 0.0, 0.6], "radius": 0.3},
 	"burn_hay": {"object": "feno", "steps": 420, "at": [0.0, 0.3, 1.2], "radius": 0.35},
 	"burn_tree": {"object": "arvore", "steps": 420, "at": [0.0, 1.6, 0.5], "radius": 0.5},
+	"blast_ground": {"blast": 0.12, "steps": 130, "shots": [3, 15, 48, 90, 150]},
+	"blast_air": {"blast": 4.0, "steps": 48, "shots": [3, 15, 48]},
 	"card_torch": {"profile": "torch", "steps": 90, "card": true},
 	"card_campfire": {"profile": "campfire", "steps": 90, "card": true},
 	"card_candle": {"profile": "candle", "steps": 90, "card": true},
@@ -51,6 +54,7 @@ var _d := {}
 var _world: Node3D
 var _cam: Camera3D
 var _fire: AnyFire
+var _explosion: AnyFireExplosion
 var _burnable: AnyFireBurnable
 var _burn := PackedByteArray()
 var _burn_frames := []           # em que quadro cada passo da queima aconteceu
@@ -105,6 +109,7 @@ func _next() -> void:
 	_track.clear()
 	_ms.clear()
 	_burnable = null
+	_explosion = null
 	_burn.clear()
 	_burn_frames.clear()
 	_burn_log.clear()
@@ -133,6 +138,9 @@ func _build() -> void:
 	if _d.has("object"):
 		_build_object()
 		return
+	if _d.has("blast"):
+		_build_blast(env)
+		return
 	var p := load(PROFILES + _d.profile + ".tres") as AnyFireProfile
 	_fire = AnyFire.new()
 	_fire.profile = p
@@ -152,6 +160,7 @@ func _build() -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.42, 0.37, 0.32)
 	m.roughness = 1.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT      # o difuso das outras engines
 	ground.material_override = m
 	_world.add_child(ground)
 	ground.position.y = -p.volume_anchor.y * tall if not _fire.floor_enabled else _fire.floor_offset
@@ -198,6 +207,63 @@ func _build() -> void:
 	_world.add_child(_fire)
 
 
+## A explosão inteira, de dia: fluido, faíscas, terra, cacos, poeira, clarão, onda e marca no chão.
+func _build_blast(env: Environment) -> void:
+	env.background_color = Color(0.45, 0.55, 0.7)
+	env.ambient_light_energy = 0.6
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 35, 0)
+	sun.light_energy = 1.2
+	_world.add_child(sun)
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * 120.0
+	ground.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.37, 0.32)
+	m.roughness = 1.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT      # o difuso das outras engines
+	ground.material_override = m
+	_world.add_child(ground)
+	var solid := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	solid.add_child(shape)
+	_world.add_child(solid)
+	_cam = Camera3D.new()
+	_cam.fov = 45.0
+	_cam.near = 0.05
+	_cam.far = 400.0
+	_world.add_child(_cam)
+	var y: float = _d.blast
+	_cam.look_at_from_position(Vector3(4.0, 2.2 + y * 0.6, 13.0), Vector3(0.0, 2.6 + y * 0.8, 0.0))
+	AnyFireServer.wind = Vector3.ZERO
+	_explosion = (load("res://addons/anyfire/prefabs/explosion.tscn") as PackedScene).instantiate()
+	_explosion.autoplay = false
+	_explosion.ground_fires = 0
+	_explosion.get_node("Sound").free()
+	_explosion.position = Vector3(0.0, y, 0.0)
+	_world.add_child(_explosion)
+	_fire = _explosion.fire
+	_fire.seed = 7
+	_fire.sparks_enabled = false
+	_fire.shadow_enabled = false
+
+
+## (o chão só responde ao raio depois de um quadro de física)
+func _detonate() -> void:
+	var server := AnyFireServer.get_instance(root)
+	server.time = 0.0
+	server._acc = 0.0
+	server.view_step = 1.0
+	_explosion.explode()
+	for m in _explosion._blast_parts._mats:
+		m.set_shader_parameter("seed", 0.42)
+	if _explosion._marked:
+		var t := _explosion.mark.global_transform
+		_explosion.mark.global_transform = Transform3D(Basis.from_scale(t.basis.get_scale()), t.origin)
+
+
 ## Um objeto que queima, de dia, para se ver o carvão.
 func _build_object() -> void:
 	var sun := DirectionalLight3D.new()
@@ -219,6 +285,7 @@ func _build_object() -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.42, 0.37, 0.32)
 	m.roughness = 1.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT      # o difuso das outras engines
 	ground.material_override = m
 	_world.add_child(ground)
 	_cam = Camera3D.new()
@@ -260,6 +327,15 @@ func _frame() -> void:
 	if _d.has("sparks") and _fire._sparks != null and not _fire._sparks.use_fixed_seed:
 		_fire._sparks.use_fixed_seed = true
 		_fire._sparks.seed = 5
+	if _explosion != null and _explosion._clock < 0.0:
+		if Engine.get_process_frames() - _start == 3:
+			_detonate()
+		return
+	if _explosion != null:
+		var shot := roundi(_explosion._clock * 60.0)
+		if (_d.shots as Array).has(shot):
+			DirAccess.make_dir_recursive_absolute(_out.path_join(_case))
+			root.get_texture().get_image().save_png(_out.path_join("%s/godot_%d.png" % [_case, shot]))
 	_collect()
 	if _world == null:
 		return
@@ -341,7 +417,7 @@ func _save_case(rd: RenderingDevice, server: AnyFireServer, param_bytes: int) ->
 	_save(dir, "gas.bin", _gas(rd, server))
 	if not _early.is_empty():
 		_save(dir, "gas_early.bin", _early)
-	var info := {"case": _case, "profile": _d.get("profile", "burning_object"), "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"), "prefab": _d.get("prefab", ""), "sparks": _d.has("sparks"),
+	var info := {"case": _case, "profile": _d.get("profile", "explosion" if _explosion != null else "burning_object"), "blast": _d.get("blast", -1.0), "shots": _d.get("shots", []), "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"), "prefab": _d.get("prefab", ""), "sparks": _d.has("sparks"),
 		"props": _d.get("props", {}), "wind": _d.get("wind", [0.0, 0.0, 0.0]), "solids": _d.has("solids"), "track": _track,
 		"view": [root.size.x, root.size.y], "camera": {"position": _list(_cam.position), "fov": _cam.fov, "near": _cam.near, "far": _cam.far,
 			"basis": [_list(_cam.basis.x), _list(_cam.basis.y), _list(_cam.basis.z)]}}

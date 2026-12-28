@@ -8,19 +8,30 @@ import type { Color3 } from '../generated/profiles.js';
 import { AnyFire, cellsFor } from './any-fire.js';
 import { Assets } from './assets.js';
 import type { AnyFireBurnable } from './burnable.js';
+import { ANY_FIRE_EXPLOSION_DEFAULTS } from '../generated/nodes.js';
+import { Blast, countsOf } from './blast.js';
 import { buildPrefab, type Prefab, type PrefabName } from './build.js';
 import { Cards } from './cards.js';
 import type { AnyFireCollider } from './collider.js';
+import type { AnyFireExplosiveBarrel } from './barrel.js';
 import type { AnyFireEmbers } from './embers.js';
+import type { AnyFireExplosion, BlastListener } from './explosion.js';
+import type { AnyFireProjectile } from './projectile.js';
 import type { AnyFireWind } from './wind.js';
 import { type FireLight, LightPool } from './lights.js';
+import { Scorch, Shockwave } from './marks.js';
 import { type PhysicsAdapter, SceneSolids } from './physics.js';
 import { leaveAll, settle } from './registry.js';
 import { type FireSound, Sounds } from './sounds.js';
 import { SparkView } from './spark-view.js';
+import { rampTexture } from './tsl.js';
 import { VolumeView } from './volume-view.js';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+
+/** The nodes that do something on their own every frame, besides burning. */
+type Actor = AnyFireEmbers | AnyFireExplosion | AnyFireProjectile | AnyFireExplosiveBarrel;
+type AnyNode = AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | Actor;
 
 const DT = 1 / 60;
 const PRESSURE_SWEEPS: Record<Quality, number> = { low: 6, medium: 8, high: 10, ultra: 14 };
@@ -46,10 +57,12 @@ export interface ServerOptions {
 	maxShadows?: number;
 	/** How many fires may light the scene at the same time. Any number with ClusteredLighting. */
 	maxLights?: number;
-	/** What a jet and a fireball hit. For a physics engine, see `physics`. */
+	/** What a jet and a fireball hit, and where an explosion looks for the ground. For a physics engine, see `physics`. */
 	solids?: Object3D[];
+	/** Height of a flat floor, when that is all the ground there is. */
+	ground?: number;
 	/** Adapter for the physics engine of your game. */
-	physics?: PhysicsAdapter;
+	physics?: PhysicsAdapter | undefined;
 	/** Folder with the models and sounds of the package (`anyfire/assets`), as the browser sees it. */
 	assets?: string;
 	/** The listener of your game, if it has one. Otherwise the server puts its own on the camera. */
@@ -90,6 +103,8 @@ export class AnyFireServer {
 	maxCells = 9_000_000;
 	/** Global wind (m/s), added to the AnyFireWind nodes. */
 	readonly wind = new Vector3();
+	/** True without WebGPU: flames drawn from noise, and objects that burn on the CPU. */
+	readonly fallback: boolean = false;
 	/** Freezes every simulation. */
 	paused = false;
 	/** Simulated seconds per real second (slow motion below 1). */
@@ -139,7 +154,13 @@ export class AnyFireServer {
 	private readonly fires = new Set<AnyFire>();
 	private readonly colliders = new Set<AnyFireCollider>();
 	private readonly winds = new Set<AnyFireWind>();
-	private readonly embers = new Set<AnyFireEmbers>();
+	private readonly actors = new Set<Actor>();
+	private timers: { left: number; run: () => void }[] = [];
+	private pieces: { piece: Object3D; velocity: Vector3; axis: Vector3; turn: number; left: number }[] = [];
+	/** Shown for a few frames with nothing to see in them, so that their programs are ready. */
+	private warm: { list: Object3D[]; end: () => void; frames: number }[] = [];
+	/** Lights that something in the scene may ask for later. */
+	private spare: [number, number] = [0, 0];
 	private readonly objects = new Set<AnyFireBurnable>();
 	/** @internal Scratch. */ readonly _box = new Box3();
 	/** @internal */ readonly _box2 = new Box3();
@@ -151,6 +172,7 @@ export class AnyFireServer {
 	private sunClock = 0;
 	private acc = 0;
 	private lodClock = 0;
+	private madeAt = -1;
 	private last = -1;
 	private scaleY = 1;
 	private disposed = false;
@@ -166,6 +188,7 @@ export class AnyFireServer {
 		else {
 			const solids = new SceneSolids();
 			solids.list = options.solids ?? [];
+			solids.ground = options.ground ?? null;
 			this.physics = solids;
 		}
 		this.root.name = 'AnyFire';
@@ -210,6 +233,8 @@ export class AnyFireServer {
 			this.quality = this.speed * 1.25 < 4 ? 'high' : this.speed * 0.54 < 4 ? 'medium' : 'low';
 			if (this.options.maxCells === undefined) this.maxCells = Math.min(this.maxCells, Math.max(8e6 / this.speed, 2e5));
 		} else this.quality = quality;
+		if (this.camera) this.sounds.open(this.camera);
+		await gpu.warm();
 		if (this.disposed) { gpu.dispose(); return; }
 		this.gpu = gpu;
 		this.viewStep = VIEW_STEP[this.quality];
@@ -248,8 +273,10 @@ export class AnyFireServer {
 	}
 
 	/**
-	 * Creates the GPU resources ahead of time (call it while the game loads: `count` boxes of the size
-	 * this profile needs), so the first explosion does not hitch.
+	 * Gets ready ahead of time what a fire will need (call it while the game loads): textures for
+	 * `count` of them at once, programs and lights. Then the first explosion does not hitch.
+	 *
+	 *     await server.prewarm('explosion', 2);
 	 */
 	async prewarm(profile: ProfileSource, count = 1, size = 1): Promise<void> {
 		await this.ready;
@@ -257,8 +284,43 @@ export class AnyFireServer {
 		p.lut();
 		const { cells } = cellsFor(p, size, this.quality);
 		const made: VolumeView[] = [];
-		for (let i = 0; i < count; i++) made.push(this._acquire(cells));
+		for (let i = 0; i < count; i++) made.push(this._acquire(cells, true)!);
 		for (const view of made) this._release(view);
+		const blast = p.shape === 'blast';
+		// (the flash and two fires on the ground)
+		this.spare[0] = Math.max(this.spare[0], p.lightCount * count + (blast ? 3 : 0));
+		if (p.lightShadow) this.spare[1] = Math.max(this.spare[1], count);
+		const list: Object3D[] = [];
+		let end = () => {};
+		if (made[0]) {
+			const { mesh, u } = made[0];
+			u.opacity.value = 0;
+			list.push(mesh);
+		}
+		if (blast) {
+			const parts = new Blast(countsOf(ANY_FIRE_EXPLOSION_DEFAULTS), p, new Vector3(), this.assets, this.root);
+			const marks = [new Scorch(this.assets, rampTexture(p)), new Shockwave()];
+			this.root.add(...marks);
+			list.push(...parts.parts, ...marks);
+			// the fires that an explosion leaves on the ground
+			const small = new AnyFire({ profile: 'ground_fire', mode: 'card', size: 0.01, lightEnabled: false, sparksEnabled: false, shareCards: false });
+			this.root.add(small);
+			end = () => {
+				parts.dispose();
+				small.dispose();
+				for (const m of marks) m.removeFromParent();
+			};
+		}
+		for (const o of list) o.visible = true;
+		this.warm.push({ list, end, frames: 4 });
+	}
+
+	/** @internal Has the textures and programs of something that is yet to appear ready: it is drawn for a few frames, too small to be seen. */
+	_warmUp(model: Object3D): void {
+		model.traverse((o) => { o.frustumCulled = false; });
+		model.scale.setScalar(1e-6);
+		this.root.add(model);
+		this.warm.push({ list: [], end: () => { model.removeFromParent(); }, frames: 4 });
 	}
 
 	/** Every fire of the scene. */
@@ -300,6 +362,12 @@ export class AnyFireServer {
 		this.frames++;
 		this.look();
 		settle(this);
+		for (const w of this.warm) {
+			if (w.frames-- > 0) continue;
+			for (const o of w.list) o.visible = false;
+			w.end();
+		}
+		this.warm = this.warm.filter((w) => w.frames >= 0);
 		if (this.paused) return;
 
 		this.acc += Math.min(delta, 0.1) * this.timeScale;
@@ -318,25 +386,29 @@ export class AnyFireServer {
 		}
 		this.measureLights();
 		this.windy = this.wind.lengthSq() > 0 || this.winds.size > 0;
+		const pace = delta * this.timeScale;
+		this.runTimers(pace);
+		for (const a of [...this.actors]) if (a._server === this) a._tick(this, pace);
+		this.movePieces(pace);
 		for (const b of [...this.objects]) b._burn(this, steps, DT, this.time);
-		for (const f of [...this.fires]) f._advance(this, steps, DT, delta * this.timeScale);
-		for (const e of this.embers) e._glow(this, delta * this.timeScale);
+		for (const f of [...this.fires]) f._advance(this, steps, DT, pace);
 		cards.flush(steps, this.sweeps + 2, this.camera);
 		gpu.submit();
-		this.sparkView!.update();
+		this.sparkView!.update(this.frames < 5);
 		this.time += steps * DT;
 
 		const wanted: FireLight[] = [];
 		const heard: FireSound[] = [];
 		let work = 0;
 		// what burns, and what may catch fire one day
-		const room: [number, number] = [0, 0];
+		const room: [number, number] = [...this.spare];
 		const count = (p: AnyFireProfile, shadow: boolean) => {
 			if (p.lightEnergy <= 0) return;
 			room[0] += p.lightCount;
 			if (shadow && p.lightShadow) room[1]++;
 		};
 		for (const b of this.objects) if (!b.fire && b._grid) count(b.flames(), true);
+		for (const a of this.actors) if ('isAnyFireExplosion' in a) wanted.push(...a._lights);
 		for (const f of this.fires) {
 			if (f.lightEnabled) count(f.profile, f.shadowEnabled);
 			wanted.push(...f._lights);
@@ -402,34 +474,83 @@ export class AnyFireServer {
 		return top === this.scene;
 	}
 
+	/** @internal Calls `run` in so many seconds of the simulation. */
+	_later(seconds: number, run: () => void): void {
+		this.timers.push({ left: seconds, run });
+	}
+
+	/** @internal The nodes of the package that a blast may set off. */
+	_listeners(): (Object3D & BlastListener)[] {
+		return [...this.actors].filter((a) => 'onBlast' in a) as (Object3D & BlastListener)[];
+	}
+
+	/** @internal Throws a piece that is already in the scene, and takes it out when its life is over. */
+	_throw(piece: Object3D, velocity: Vector3, spin: Vector3, mass: number, life: number): void {
+		if (this.physics.throw) this.physics.throw(piece, velocity, spin, mass, life, () => { piece.removeFromParent(); });
+		else this.pieces.push({ piece, velocity, axis: spin.clone().normalize(), turn: spin.length(), left: life });
+	}
+
+	private runTimers(delta: number): void {
+		if (!this.timers.length) return;
+		for (const t of this.timers) t.left -= delta;
+		const due = this.timers.filter((t) => t.left <= 0);
+		this.timers = this.timers.filter((t) => t.left > 0);
+		for (const t of due) t.run();
+	}
+
+	/** Without a physics engine the pieces fly in an arc, bounce once or twice and stay there. */
+	private movePieces(delta: number): void {
+		for (const p of this.pieces) {
+			p.left -= delta;
+			if (p.left <= 0) p.piece.removeFromParent();
+			if (p.left <= 0 || p.turn === 0) continue;
+			p.velocity.y -= 9.8 * delta;
+			const from = p.piece.getWorldPosition(new Vector3());
+			const to = from.clone().addScaledVector(p.velocity, delta);
+			const hit = this.physics.raycast(from, to.clone().addScaledVector(p.velocity, 0.05 / Math.max(p.velocity.length(), 1e-3)), 0xffffffff, true);
+			if (hit) {
+				p.velocity.reflect(hit.normal).multiplyScalar(0.35);
+				p.turn *= 0.4;
+				if (p.velocity.length() < 0.8) p.turn = 0;
+				to.copy(from);
+			}
+			p.piece.rotateOnWorldAxis(p.axis, p.turn * delta);
+			p.piece.position.copy(to);
+			p.piece.parent?.worldToLocal(p.piece.position);
+		}
+		this.pieces = this.pieces.filter((p) => p.left > 0);
+	}
+
 	/** @internal */
-	_join(node: AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
+	_join(node: AnyNode): void {
 		if (node instanceof AnyFire) this.fires.add(node);
 		else if ('isAnyFireBurnable' in node) this.objects.add(node);
-		else if ('coverage' in node) this.embers.add(node);
+		else if ('_tick' in node) this.actors.add(node);
 		else if ('strength' in node) this.winds.add(node);
 		else this.colliders.add(node);
 	}
 
 	/** @internal */
-	_part(node: AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
+	_part(node: AnyNode): void {
 		this.fires.delete(node as AnyFire);
 		this.objects.delete(node as AnyFireBurnable);
 		this.winds.delete(node as AnyFireWind);
-		this.embers.delete(node as AnyFireEmbers);
+		this.actors.delete(node as Actor);
 		this.colliders.delete(node as AnyFireCollider);
 	}
 
 	// ---- volumes: recycled, because creating textures in the middle of a game hitches -------------------
 
-	/** @internal */
-	_acquire(cells: Int3): VolumeView {
+	/** @internal Null: it has to wait for the next frame (unless it is `urgent`), which already has a new one to make. */
+	_acquire(cells: Int3, urgent: boolean): VolumeView | null {
 		const same = this.views.find(({ volume: x }) => !x.inUse && x.cells.every((c, i) => c === cells[i]));
 		if (same) {
 			same.volume.inUse = true;
 			same.volume.reset();
 			return same;
 		}
+		if (this.madeAt === this.frames && !urgent) return null;
+		this.madeAt = this.frames;
 		// do not hoard boxes of sizes nobody uses any more
 		const idle = this.views.filter((x) => !x.volume.inUse);
 		for (const x of idle.slice(0, Math.max(idle.length - 6, 0))) {

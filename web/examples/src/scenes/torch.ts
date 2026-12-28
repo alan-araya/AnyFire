@@ -1,6 +1,6 @@
 // A tocha na mão: segue o mouse como um objeto com peso. A mesma tocha em 3D (volume) e em 2D
 // (cartão que encara a câmera), lado a lado ou uma de cada vez.
-import { MathUtils, Matrix4, type Object3D, Plane, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
+import { MathUtils, Matrix4, type Object3D, Plane, Quaternion, Vector3 } from 'three/webgpu';
 import type { AnyFire } from 'anyfire';
 import { Demo, query } from '../demo.js';
 import type { Hint } from '../hud.js';
@@ -14,7 +14,6 @@ export default class Torch extends Demo {
 	private readonly goal = new Vector3(0, 1.25, 0);
 	private idle = 0;
 	private seenMouse = '';
-	private readonly ray = new Raycaster();
 
 	protected override hints(): Hint[] {
 		return [['Mouse', 'swing the torch'], ['Drag', 'orbit'], ['1 2 3', '3D, 2D, both'], ['F', 'show the 2D card', () => this.key('KeyF')], ['Space', 'put out / light', () => this.key('Space')]];
@@ -63,9 +62,8 @@ export default class Torch extends Demo {
 		if (this.mouseSeen && !this.auto && now !== this.seenMouse) {
 			this.seenMouse = now;
 			this.idle = 0;
-			this.ray.setFromCamera(this.mouse, this.camera);
 			const plane = new Plane().setFromNormalAndCoplanarPoint(new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 2), this.camera.target);
-			const hit = this.ray.ray.intersectPlane(plane, new Vector3());
+			const hit = this.ray.intersectPlane(plane, new Vector3());
 			if (hit) this.goal.copy(hit).clamp(new Vector3(-1.2, 0.5, -1.2), new Vector3(1.2, 2, 1.2));
 		}
 		this.idle += delta;

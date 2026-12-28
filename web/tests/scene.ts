@@ -1,13 +1,14 @@
 // As mesmas cenas do godot/tools/cross/medir.gd, montadas com os nós do pacote. Serve para comparar a
 // imagem e, principalmente, os parâmetros que cada nó calcula: é a conferência da lógica em TypeScript.
 import { AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Euler, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
-import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireServer, type AnyFireProps, build, type NodeData, type PrefabName } from 'anyfire';
+import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireExplosion, AnyFireServer, type AnyFireProps, build, type NodeData, type PrefabName } from 'anyfire';
 import { BURN, VOLUME } from '../anyfire/src/generated/layout.js';
 import data from '../examples/src/scenes.json';
 
 interface Info {
 	case: string; profile: string; steps: number; param_bytes: number; t0: number; seed: number; card: boolean; prefab: string; sparks: boolean; props: Record<string, unknown>; wind: number[]; solids: boolean;
 	track: number[][]; view: number[]; camera: { position: number[]; fov: number; near: number; far: number; basis: number[][] }; ground: { y: number; size: number };
+	blast: number; shots: number[];
 	burn?: { object: keyof typeof data.objects; at: number[]; radius: number; seed: number; cells: number[]; frames: number[]; log: number[][] };
 	material: Record<string, number>; emission: number; lights: { position: number[]; energy: number }[];
 }
@@ -24,18 +25,21 @@ async function settled() {
 	await new Promise((ok) => setTimeout(ok, 0));
 }
 
+async function setUp(info: Info, shadows: boolean, antialias = false) {
+	if (renderer) return;
+	renderer = new WebGPURenderer({ antialias, powerPreference: 'high-performance' });
+	renderer.setSize(info.view[0]!, info.view[1]!);
+	renderer.toneMapping = NoToneMapping;
+	renderer.shadowMap.enabled = shadows;
+	document.body.append(renderer.domElement);
+	await renderer.init();
+	(renderer.backend as unknown as { device: GPUDevice }).device.addEventListener('uncapturederror', (e) => errors.push((e as GPUUncapturedErrorEvent).error.message));
+}
+
 async function play(name: string, options: { shadows?: boolean; antialias?: boolean; keep?: boolean } = {}) {
 	const info = JSON.parse(new TextDecoder().decode(await load(name, 'info.json'))) as Info;
 	const gold = new Float32Array(await load(name, 'params.bin'));
-	if (!renderer) {
-		renderer = new WebGPURenderer({ antialias: options.antialias ?? false, powerPreference: 'high-performance' });
-		renderer.setSize(info.view[0]!, info.view[1]!);
-		renderer.toneMapping = NoToneMapping;
-		renderer.shadowMap.enabled = options.shadows ?? false;
-		document.body.append(renderer.domElement);
-		await renderer.init();
-		(renderer.backend as unknown as { device: GPUDevice }).device.addEventListener('uncapturederror', (e) => errors.push((e as GPUUncapturedErrorEvent).error.message));
-	}
+	await setUp(info, options.shadows ?? false, options.antialias);
 	const scene = new Scene();
 	const srgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b, SRGBColorSpace);
 	scene.background = srgb(0.02, 0.025, 0.035);
@@ -164,4 +168,56 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 	return { burnt: info.burn ? { godot: info.burn.log.at(-1), here: log.at(-1) } : null, sent: sent.length, steps: info.steps, wrong: worst.length, first: worst.slice(0, 6), emission: [info.emission, fire.emission()], light, godotLight: info.lights.map((l) => ({ at: l.position.map((x) => +x.toFixed(3)), energy: +l.energy.toFixed(3) })), errors: [...new Set(errors)].slice(0, 4) };
 }
 
-Object.assign(window, { play });
+/** A explosão inteira, com o mesmo sorteio das partículas: prepara, e depois anda até cada foto. */
+let blasting: { steps: number; camera: PerspectiveCamera; scene: Scene } | null = null;
+async function blast(name: string) {
+	const info = JSON.parse(new TextDecoder().decode(await load(name, 'info.json'))) as Info;
+	await setUp(info, false);
+	const scene = new Scene();
+	const srgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b, SRGBColorSpace);
+	scene.background = srgb(0.45, 0.55, 0.7);
+	scene.add(new AmbientLight(srgb(0.3, 0.4, 0.6), 0.6 * Math.PI));
+	const sun = new DirectionalLight(0xffffff, 1.2 * Math.PI);
+	sun.position.set(0, 0, 1).applyEuler(new Euler(-40 * Math.PI / 180, 35 * Math.PI / 180, 0, 'YXZ'));
+	scene.add(sun);
+	const ground = new Mesh(new PlaneGeometry(120, 120), new MeshStandardMaterial({ color: srgb(0.42, 0.37, 0.32), roughness: 1 }));
+	ground.rotation.x = -Math.PI / 2;
+	scene.add(ground);
+	const c = info.camera;
+	const camera = new PerspectiveCamera(c.fov, info.view[0]! / info.view[1]!, c.near, c.far);
+	camera.position.set(...(c.position as [number, number, number]));
+	const b = c.basis.map((v) => new Vector3(...(v as [number, number, number])));
+	camera.quaternion.setFromRotationMatrix(camera.matrix.makeBasis(b[0]!, b[1]!, b[2]!));
+	server?.dispose();
+	server = new AnyFireServer(renderer!, scene, camera, { assets: '/anyfire/', sound: false, quality: 'high', maxShadows: 0, ground: 0 });
+	await server.ready;
+	const e = new AnyFireExplosion({ autoplay: false, groundFires: 0 });
+	e.position.y = info.blast;
+	Object.assign(e.fire, { seed: info.seed, sparksEnabled: false, shadowEnabled: false });
+	scene.add(e);
+	server.update(0);
+	server.time = info.t0 - 1 / 60;
+	e.explode();
+	e._blast!.state.seed = 0.42;
+	(e as unknown as { mark: Object3D }).mark.quaternion.identity();
+	// as texturas dos tufos e da marca
+	await Promise.all(['pictures/puffs.webp', 'pictures/scorch.webp'].map(async (p) => {
+		const t = server!.assets.picture(p, false, false);
+		while (!t.image) await new Promise((ok) => setTimeout(ok, 20));
+	}));
+	blasting = { steps: 0, camera, scene };
+	return info.shots;
+}
+async function blastTo(step: number) {
+	const b = blasting!;
+	for (; b.steps < step; b.steps++) {
+		server!.update(1 / 60);
+		if (b.steps % 2 === 1) await settled();
+	}
+	await settled();
+	renderer!.render(b.scene, b.camera);
+	await new Promise((ok) => requestAnimationFrame(ok));
+	return [...new Set(errors)].slice(0, 3);
+}
+
+Object.assign(window, { play, blast, blastTo });

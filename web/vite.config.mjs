@@ -30,9 +30,9 @@ export const settings = (root) => ({
 	root,
 	base: './',
 	publicDir: path.join(WEB, 'examples/public'),
-	resolve: { alias: { anyfire: path.join(WEB, 'anyfire/src/index.ts') } },
+	resolve: { alias: [{ find: /^anyfire$/, replacement: path.join(WEB, 'anyfire/src/index.ts') }, { find: 'anyfire/rapier', replacement: path.join(WEB, 'anyfire/src/rapier.ts') }] },
 	server: { fs: { allow: [path.join(WEB, '..')] } },
-	optimizeDeps: { include: ['three/webgpu', 'three/tsl', 'three/addons/tsl/display/BloomNode.js', 'three/addons/lighting/ClusteredLighting.js', 'three/addons/loaders/GLTFLoader.js'] },
+	optimizeDeps: { include: ['three/webgpu', 'three/tsl', 'three/addons/tsl/display/BloomNode.js', 'three/addons/lighting/ClusteredLighting.js', 'three/addons/loaders/GLTFLoader.js', '@dimforge/rapier3d-compat'] },
 	cacheDir: path.join(WEB, 'node_modules/.vite', path.basename(root)),
 	plugins: [packageAssets()],
 });

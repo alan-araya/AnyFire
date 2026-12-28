@@ -1,11 +1,12 @@
 // Shapes of the data shared by the nodes.
+import type { Object3D } from 'three';
 import type { Vec3 } from '../generated/profiles.js';
 
 /** The name of a built-in sound, a URL, or several to choose from each time. */
 export type SoundSource = string | string[] | null;
 
-/** The name of a built-in prefab, or a function that builds something else. */
-export type PrefabSource = string | null;
+/** The name of a built-in prefab, or a function that makes something else. */
+export type PrefabSource = string | (() => Object3D) | null;
 
 /** A node of a prefab or of an example scene, as the Godot exporter writes it (shared/*.json). */
 export interface NodeData {

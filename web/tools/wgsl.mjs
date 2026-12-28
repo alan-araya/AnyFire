@@ -40,8 +40,10 @@ const BUILTIN = ['gl_GlobalInvocationID', 'gl_LocalInvocationID', 'gl_WorkGroupI
 const literal = (x) => (Array.isArray(x) ? x.every(literal) : x === null || typeof x !== 'object' || (x.n !== 'id' && (x.n !== 'call' || TYPES.has(x.f)) && Object.values(x).every(literal)));
 
 class Emitter {
-	constructor(prog, funcs, { prefix = '', freeze = {} } = {}) {
+	constructor(prog, funcs, { prefix = '', freeze = {}, inline = false } = {}) {
 		this.p = prog;
+		// numa função de desenho não há onde declarar constantes: o valor entra no lugar do nome
+		this.inline = new Map(inline ? prog.globals.filter((g) => g.space === 'const' && typeof g.type === 'string').map((g) => [g.name, g]) : []);
 		this.freeze = freeze;
 		this.live = funcs;
 		this.prefix = prefix;
@@ -96,6 +98,10 @@ class Emitter {
 			}
 			case 'id': {
 				if (n.v === 'true' || n.v === 'false') return { c: n.v, t: 'bool' };
+				if (this.inline.has(n.v)) {
+					const g = this.inline.get(n.v);
+					return { c: this.conv(this.ex(g.init), g.type), t: g.type };
+				}
 				if (n.v in this.freeze) return { c: String(this.freeze[n.v]), t: typeof this.freeze[n.v] === 'boolean' ? 'bool' : 'float' };
 				const s = this.look(n.v);
 				this.used.add(n.v);
@@ -161,8 +167,9 @@ class Emitter {
 			}
 			if (f === 'textureLod') {
 				this.samplers.add(r.name);
-				if (layered) { const [uv, l] = this.coords(n.args[1]); return { c: `textureSampleLevel(${name}, ${name}_s, ${uv}, ${l}, 0.0)`, t: 'vec4' }; }
-				return { c: `textureSampleLevel(${name}, ${name}_s, ${this.ex(n.args[1]).c}, 0.0)`, t: 'vec4' };
+				const lod = this.conv(this.ex(n.args[2]), 'float');
+				if (layered) { const [uv, l] = this.coords(n.args[1]); return { c: `textureSampleLevel(${name}, ${name}_s, ${uv}, ${l}, ${lod})`, t: 'vec4' }; }
+				return { c: `textureSampleLevel(${name}, ${name}_s, ${this.ex(n.args[1]).c}, ${lod})`, t: 'vec4' };
 			}
 			const at = layered ? this.coords(n.args[1]).join(', ') : this.ex(n.args[1]).c;
 			if (f === 'texelFetch') return { c: `textureLoad(${name}, ${at}, 0)`, t: 'vec4' };
@@ -391,11 +398,9 @@ export function kernel(prog) {
 export function functions(prog, entry, { prefix = '', freeze = {} } = {}) {
 	const live = reach(prog, [entry]);
 	if (live.some((f) => prog.globals.some((g) => g.space !== 'const' && f.uses.has(g.name)))) throw new Error(entry + ': variável global numa função de desenho');
-	const e = new Emitter(prog, live, { prefix, freeze });
+	const e = new Emitter(prog, live, { prefix, freeze, inline: true });
 	const includes = [];
 	let main = null;
-	const constants = prog.globals.filter((g) => live.some((f) => f.uses.has(g.name)));
-	if (constants.length) throw new Error(entry + ': constante global ainda sem suporte: ' + constants.map((g) => g.name));
 	for (const f of live) {
 		const w = e.func(f);
 		if (f.name === entry) main = { f, w };

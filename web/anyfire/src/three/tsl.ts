@@ -3,9 +3,9 @@
 // and the materials use loose types.
 import {
 	CustomBlending, Data3DTexture, DataTexture, DataUtils, ExternalTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
-	type MeshBasicNodeMaterial, type Texture,
+	type MeshBasicNodeMaterial, type Object3D, type Texture,
 } from 'three/webgpu';
-import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, viewportDepthTexture, wgslFn } from 'three/tsl';
+import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, uniform, viewportDepthTexture, wgslFn } from 'three/tsl';
 import { DRAW, type DrawFunction } from '../generated/draw.js';
 import { AnyFireProfile, LUT_SIZE } from '../core/profile.js';
 
@@ -81,10 +81,23 @@ export function rampTexture(p: AnyFireProfile): DataTexture {
 }
 
 let depth: Node = null;
-/** View-space Z of the opaque scene behind the pixel. One copy of the depth buffer serves every fire. */
-export function sceneViewZ(): Node {
+/** View-space Z of the opaque scene, behind the pixel or at `uv`. One copy of the depth buffer serves every fire. */
+export function sceneViewZ(uv?: Node): Node {
 	depth ??= viewportDepthTexture(screenUV);
-	return getViewPosition(screenUV, depth.r, cameraProjectionMatrixInverse).z;
+	return getViewPosition(uv ?? screenUV, (uv ? depth.sample(uv) : depth).r, cameraProjectionMatrixInverse).z;
+}
+
+/**
+ * A number, vector or matrix that each object has its own of, for a material that many of them share:
+ * `get` is called right before the object is drawn.
+ */
+export function perObject(first: unknown, get: (object: Object3D) => unknown, type?: string): Node {
+	return (uniform as Node)(first, type).onObjectUpdate(({ object }: { object: Object3D }) => get(object));
+}
+
+/** The same for a texture node. */
+export function perObjectTexture(node: Node, get: (object: Object3D) => Texture | undefined): Node {
+	return node.onObjectUpdate(({ object }: { object: Object3D }) => get(object));
 }
 
 /** Settings of a material that gives light and hides what is behind it: colour already multiplied by opacity. */

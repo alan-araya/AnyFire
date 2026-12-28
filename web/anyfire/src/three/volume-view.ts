@@ -6,11 +6,11 @@
 import { BackSide, BoxGeometry, Mesh, MeshBasicNodeMaterial, type Object3D, type Texture, Vector3 } from 'three/webgpu';
 import {
 	cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionView, screenCoordinate, select, texture, texture3D,
-	uniform, varying, vec4,
+	varying, vec4,
 } from 'three/tsl';
 import type { Volume } from '../core/volume.js';
 import { AnyFireProfile, T_MAX } from '../core/profile.js';
-import { draw, noVolume, premultiplied, rampTexture, sceneViewZ, wrapTexture, type Node } from './tsl.js';
+import { draw, noVolume, perObject, perObjectTexture, premultiplied, rampTexture, sceneViewZ, wrapTexture, type Node } from './tsl.js';
 
 const box = new BoxGeometry(1, 1, 1);
 const views = new WeakMap<Object3D, VolumeView>();
@@ -28,9 +28,9 @@ function material(): MeshBasicNodeMaterial {
 	const first = looks();
 	const u: Record<string, Node> = {};
 	for (const k of Object.keys(first) as (keyof typeof first)[]) {
-		u[k] = (uniform as Node)(first[k].value, k === 'maxSteps' ? 'int' : undefined).onObjectUpdate(({ object }: { object: Object3D }) => views.get(object)?.u[k].value);
+		u[k] = perObject(first[k].value, (o) => views.get(o)?.u[k].value, k === 'maxSteps' ? 'int' : undefined);
 	}
-	const of = (node: Node, name: keyof VolumeView['textures']): Node => node.onObjectUpdate(({ object }: { object: Object3D }) => views.get(object)?.textures[name]);
+	const of = (node: Node, name: keyof VolumeView['textures']): Node => perObjectTexture(node, (o) => views.get(o)?.textures[name]);
 	const volume = (name: keyof VolumeView['textures']) => of(texture3D(noVolume() as never), name);
 	const size: Node = u['boxSize'];
 	// metres, on the axes of the box, from its corner

@@ -5,7 +5,7 @@
 //   &q=low|medium|high|ultra   qualidade (sem isso, a que a placa aguenta)
 //   &hud=0                     sem interface      &auto=1   a cena se comanda sozinha
 //   &cam=x,y,z,ax,ay,az        posição e alvo     &slow=0.2 câmera lenta
-import { NoToneMapping, Raycaster, RenderPipeline, Scene, type Object3D, type PerspectiveCamera, Vector2, Vector3, WebGPURenderer, type Intersection } from 'three/webgpu';
+import { NoToneMapping, type Ray, Raycaster, RenderPipeline, Scene, type Object3D, type PerspectiveCamera, Vector2, Vector3, WebGPURenderer, type Intersection } from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
@@ -15,6 +15,7 @@ import { type DemoCamera, FreeCamera, OrbitCamera } from './cameras.js';
 import { SCENES, type SceneId } from './catalog.js';
 import { type Hint, Hud, notice } from './hud.js';
 import { num, tr } from './i18n.js';
+import type { Solids } from './solids.js';
 import { createWorld, type World } from './world.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +47,9 @@ export abstract class Demo {
 	mouseSeen = false;
 	/** Muitas luzes ao mesmo tempo. */
 	protected manyLights = false;
+	/** A cena tem física. */
+	protected solid = false;
+	protected solids: Solids | null = null;
 
 	private post!: RenderPipeline;
 	private air: Air | null = null;
@@ -54,7 +58,7 @@ export abstract class Demo {
 	private statClock = 0;
 	private readonly picker = new Raycaster();
 	/** Os testes ligam: tempos de cada quadro, em ms. */
-	perf: { frame: number; js: number; fire: number; gpu: number }[] | null = null;
+	perf: { frame: number; js: number; fire: number; gpu: number; at: number }[] | null = null;
 
 	constructor(id: SceneId) {
 		this.id = id;
@@ -70,6 +74,8 @@ export abstract class Demo {
 	protected hints(): Hint[] { return []; }
 	/** Linha de situação do painel, já traduzida. */
 	protected status(): string { return ''; }
+	/** O que a física tem de conhecer triângulo a triângulo. */
+	protected exact(): Object3D[] { return []; }
 	/** Apertou (botão 0) no meio da cena. */
 	protected press(_e: PointerEvent): void {}
 
@@ -93,16 +99,20 @@ export abstract class Demo {
 		await renderer.init();
 
 		const asked = query.get('q') ?? sessionStorage.getItem('anyfire-quality');
+		if (this.solid) this.solids = await (await import('./solids.js')).Solids.create();
 		this.server = new AnyFireServer(renderer, this.scene, null as unknown as PerspectiveCamera, {
+			physics: this.solids ?? undefined,
 			quality: (asked as Quality | null) ?? 'auto', assets: `${import.meta.env.BASE_URL}anyfire/`,
 		});
 		this.server.timeScale = Number(query.get('slow') ?? 1);
 		const { source } = SCENES.find((s) => s.id === this.id)!;
 		this.world = await createWorld(source, this.scene, this.server);
 		const { camera: c, props, look } = this.world;
+		this.solids?.fill(this.world, this.exact());
 		this.camera = c.type === 'FreeCamera' ? new FreeCamera(c, renderer.domElement) : new OrbitCamera(c, renderer.domElement);
 		this.scene.add(this.camera);
 		this.server.camera = this.camera;
+		this.server.sounds.open(this.camera);
 		fit();
 		addEventListener('resize', fit);
 
@@ -175,7 +185,7 @@ export abstract class Demo {
 		const began = performance.now();
 		this.tick(delta);
 		this.post.render();
-		this.perf?.push({ frame: delta * 1000, js: performance.now() - began, fire: this.server.cpuMs, gpu: this.server.gpuMs });
+		this.perf?.push({ frame: delta * 1000, js: performance.now() - began, fire: this.server.cpuMs, gpu: this.server.gpuMs, at: this.clock });
 		this.frames++;
 		this.statClock += delta;
 		if (this.statClock < 0.4) return;
@@ -193,6 +203,7 @@ export abstract class Demo {
 		this.clock += delta;
 		this.camera.update(delta, this.clock);
 		this.process(delta);
+		this.solids?.step(delta * this.server.timeScale);
 		this.hud.setStatus(this.status());
 		this.server.update(delta);
 		this.air?.update(this.camera, this.world.suns);
@@ -219,6 +230,12 @@ export abstract class Demo {
 	// ---- ajudas para as cenas ----------------------------------------------------------------------------
 
 	/** O que está sob o cursor, entre os objetos dados. */
+	/** O raio que sai do cursor. */
+	protected get ray(): Ray {
+		this.picker.setFromCamera(this.mouse, this.camera);
+		return this.picker.ray;
+	}
+
 	pick(among: Object3D[] = [this.world.root]): Intersection | null {
 		this.picker.setFromCamera(this.mouse, this.camera);
 		return this.picker.intersectObjects(among, true).find((h) => h.object.visible && !h.object.name.startsWith('AnyFire')) ?? null;

@@ -218,15 +218,20 @@ export class Cards {
 
 	// ---- picture ----------------------------------------------------------------------------------
 
-	/** One batch per profile. Null until there is something to draw. */
-	batch(p: AnyFireProfile, linear: (c: readonly number[]) => Vector3): Batch | null {
-		const gas = this.sim.gas;
-		if (!gas) return null;
-		if (this.gasVersion !== this.sim.version) {
-			this.gasVersion = this.sim.version;
+	/** Points the pictures to the texture in use: it changes when more fires need more layers. */
+	private look(): boolean {
+		const { gas, version } = this.sim;
+		if (gas && this.gasVersion !== version) {
+			this.gasVersion = version;
 			if (this.gas) this.gas.value = wrapTexture(gas);
 			else this.gas = texture(wrapTexture(gas));
 		}
+		return gas !== null;
+	}
+
+	/** One batch per profile. Null until there is something to draw. */
+	batch(p: AnyFireProfile, linear: (c: readonly number[]) => Vector3): Batch | null {
+		if (!this.look()) return null;
 		let b = this.batches.get(p);
 		if (!b) {
 			b = new Batch(p, this.gas);
@@ -256,6 +261,7 @@ export class Cards {
 				this.data.set(s.params, i * CARD.floats);
 			}
 			this.sim.step(this.data, top, steps, fresh, sweeps, this.max, (stats) => this.report(stats));
+			this.look();
 		}
 		for (const b of this.batches.values()) b.flush(camera);
 	}

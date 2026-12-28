@@ -3,7 +3,7 @@
 	"compilerOptions": {
 		"types": ["vite/client"],
 		"resolveJsonModule": true,
-		"paths": { "anyfire": ["../anyfire/src/index.ts"] }
+		"paths": { "anyfire": ["../anyfire/src/index.ts"], "anyfire/rapier": ["../anyfire/src/rapier.ts"] }
 	},
 	"include": ["src"]
 }

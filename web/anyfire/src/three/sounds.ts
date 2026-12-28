@@ -107,8 +107,11 @@ export class Sounds {
 	get enabled(): boolean { return this.on; }
 	set enabled(v: boolean) { this.on = v; }
 
-	/** Browsers only let a page make noise after the player touches it. */
-	private open(camera: Camera): AudioListener | null {
+	/**
+	 * @internal The server opens it while the game loads: it takes the browser some 50 ms. Browsers only
+	 * let a page make noise after the player touches it.
+	 */
+	open(camera: Camera): AudioListener | null {
 		if (!this.on || typeof AudioContext === 'undefined') return null;
 		if (!this.listener) {
 			this.listener = new AudioListener();

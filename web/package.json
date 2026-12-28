@@ -21,7 +21,8 @@
 		"shots": "node tools/shots.mjs",
 		"burn": "node tools/burn.mjs",
 		"contact": "node tools/contact.mjs",
-		"perf": "node tools/perf.mjs"
+		"perf": "node tools/perf.mjs",
+		"api": "node tools/api.mjs"
 	},
 	"devDependencies": {
 		"@types/three": "^0.188.0",

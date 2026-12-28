@@ -26,6 +26,8 @@ export class FireLight {
 	lamp: PointLight | null = null;
 	/** @internal Fades in when it gets a lamp: nothing pops. */
 	presence = 0;
+	/** @internal A flash cannot wait: it comes in at once. */
+	sudden = false;
 	/** @internal */
 	rank = 0;
 }
@@ -132,7 +134,7 @@ export class LightPool {
 			const { lamp } = l;
 			if (!lamp) continue;
 			used.add(lamp);
-			l.presence = Math.min(1, l.presence + delta * 6);
+			l.presence = l.sudden ? 1 : Math.min(1, l.presence + delta * 6);
 			lamp.color.copy(l.color);
 			lamp.intensity = l.energy * Math.PI * l.presence;
 			lamp.distance = l.range;

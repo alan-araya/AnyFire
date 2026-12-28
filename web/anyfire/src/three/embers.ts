@@ -73,7 +73,7 @@ export class AnyFireEmbers extends Object3D implements Joined {
 	}
 
 	/** @internal */
-	_glow(server: AnyFireServer, delta: number): void {
+	_tick(server: AnyFireServer, delta: number): void {
 		const { fire, u } = this;
 		if (!fire) return;
 		const want = fire.emitting ? Math.min(Math.max(fire.intensity, 0), 1) : 0;

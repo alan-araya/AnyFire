@@ -333,4 +333,525 @@ export const DRAW = {
 	return select(c, ((1.055 * pow(c, vec3<f32>((1.0 / 2.4)))) - 0.055), srgb);
 }`],
 	},
+	blastSpark: {
+		args: [{"name":"id","type":"uint"},{"name":"corner","type":"vec2"},{"name":"eye","type":"vec3"},{"name":"ahead","type":"vec3"},{"name":"pixel","type":"float"},{"name":"age","type":"float","uniform":true},{"name":"seed","type":"float","uniform":true},{"name":"centre","type":"vec3","uniform":true},{"name":"scale","type":"float","uniform":true},{"name":"ground","type":"float","uniform":true},{"name":"open","type":"float","uniform":true},{"name":"wind","type":"vec3","uniform":true},{"name":"fire_at","type":"vec3","uniform":true},{"name":"side","type":"float","uniform":true},{"name":"shutter","type":"float","uniform":true}],
+		returns: 'mat4',
+		code: `fn blast_spark(id: u32, corner: vec2<f32>, eye: vec3<f32>, ahead: vec3<f32>, pixel: f32, age: f32, seed: f32, centre: vec3<f32>, scale: f32, ground: f32, open: f32, wind: vec3<f32>, fire_at: vec3<f32>, side: f32, shutter: f32) -> mat4x4<f32> {
+	var gone: mat4x4<f32> = mat4x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
+	var late: f32 = rnd(id, 7u, seed);
+	var t: f32 = (age - select(0.0, (late * 3.0), (late < 0.22)));
+	var heavy: bool = (rnd(id, 1u, seed) < 0.28);
+	var life: f32 = select(mix(0.35, 1.7, pow(rnd(id, 6u, seed), 1.6)), mix(1.1, 3.4, rnd(id, 6u, seed)), heavy);
+	if (((t <= 0.0) || (t >= life))) {
+		return gone;
+	}
+	var rest: f32;
+	var before: f32;
+	var head: vec3<f32> = ((spark_path(id, t, &rest, seed, ground, open, wind) * scale) + centre);
+	var tail: vec3<f32> = ((spark_path(id, max((t - shutter), 0.0), &before, seed, ground, open, wind) * scale) + centre);
+	if (other_side(head, ahead, fire_at, side)) {
+		return gone;
+	}
+	var u: f32 = (t / life);
+	var w: f32 = (((mix(0.007, 0.024, pow(rnd(id, 8u, seed), 3.0)) * select(1.0, 1.25, heavy)) * mix(1.0, 0.55, u)) * sqrt(scale));
+	var to_eye: vec3<f32> = (eye - head);
+	var wide: f32 = max(w, ((max(dot((head - eye), ahead), 0.01) * 1.3) * pixel));
+	var dim: f32 = (w / wide);
+	var along: vec3<f32> = (head - tail);
+	var len: f32 = length(along);
+	along = select(vec3<f32>(0.0, 1.0, 0.0), (along / len), (len > 1e-4));
+	var aside: vec3<f32> = normalize((cross(along, to_eye) + vec3<f32>(1e-5)));
+	var half_length: f32 = ((len * 0.5) / wide);
+	var across: vec2<f32> = (corner * vec2<f32>(1.6, (half_length + 1.6)));
+	var world: vec3<f32> = (((head + tail) * 0.5) + (((aside * across.x) + (along * across.y)) * wide));
+	var blink: f32 = (0.62 + (0.38 * sin(((t * mix(24.0, 70.0, rnd(id, 9u, seed))) + (rnd(id, 10u, seed) * 6.283185307179586)))));
+	var out_: f32 = (1.0 - smoothstep(0.7, 1.0, u));
+	return mat4x4<f32>(vec4<f32>(world, 1.0), vec4<f32>(mix(1.55, 0.5, pow(u, 0.75)), (((dim * blink) * out_) / (1.0 + (half_length * 0.05))), half_length, 0.0), vec4<f32>(across, 0.0, 0.0), vec4<f32>(0.0));
+}`,
+		includes: [`fn rnd(id: u32, k: u32, seed: f32) -> f32 {
+	var n: u32 = ((((id * 1973u) + (k * 9277u)) + (u32((seed * 60013.0)) * 26699u)) + 1u);
+	n = ((n ^ 61u) ^ (n >> 16u));
+	n *= 9u;
+	n = (n ^ (n >> 4u));
+	n *= 668265261u;
+	n = (n ^ (n >> 15u));
+	return (f32((n & 16777215u)) / 16777215.0);
+}`, `fn way_out(a: f32, b: f32, open: f32) -> vec3<f32> {
+	var y: f32 = mix(b, ((b * 2.0) - 1.0), open);
+	var r: f32 = sqrt(max((1.0 - (y * y)), 0.0));
+	return vec3<f32>((cos((a * 6.283185307179586)) * r), y, (sin((a * 6.283185307179586)) * r));
+}`, `fn flight(p0: vec3<f32>, v0: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, t: f32, v: ptr<function, vec3<f32>>) -> vec3<f32> {
+	var drift: vec3<f32> = (air - vec3<f32>(0.0, (fall / drag), 0.0));
+	var e: f32 = exp((-(drag) * t));
+	(*v) = (drift + ((v0 - drift) * e));
+	return ((p0 + (drift * t)) + (((v0 - drift) * (1.0 - e)) / drag));
+}`, `fn landing(y0: f32, vy: f32, drag: f32, fall: f32, h: f32) -> f32 {
+	var d: f32 = (-(fall) / drag);
+	var t: f32 = select(0.0, (((y0 - h) + ((vy - d) / drag)) / -(d)), (vy > d));
+	for (var i: i32 = 0; (i < 7); i++) {
+		var e: f32 = exp((-(drag) * t));
+		var y: f32 = (((y0 + (d * t)) + (((vy - d) * (1.0 - e)) / drag)) - h);
+		t = max((t - (y / min((d + ((vy - d) * e)), -(0.001)))), 0.0);
+	}
+	return t;
+}`, `fn thrown(p0_in: vec3<f32>, v0_in: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, bounce: f32, h: f32, t_in: f32, v: ptr<function, vec3<f32>>, rest: ptr<function, f32>) -> vec3<f32> {
+	var p0 = p0_in;
+	var v0 = v0_in;
+	var t = t_in;
+	(*rest) = 0.0;
+	p0.y = max(p0.y, h);
+	var p: vec3<f32> = flight(p0, v0, drag, fall, air, t, &(*v));
+	if ((h < -(1e5))) {
+		return p;
+	}
+	for (var i: i32 = 0; (i < 2); i++) {
+		if ((p.y >= h)) {
+			return p;
+		}
+		var hit: f32 = min(landing(p0.y, v0.y, drag, fall, h), t);
+		p0 = flight(p0, v0, drag, fall, air, hit, &(*v));
+		p0.y = h;
+		t -= hit;
+		v0 = vec3<f32>(((*v).x * 0.55), (-((*v).y) * bounce), ((*v).z * 0.55));
+		if ((v0.y < 0.5)) {
+			break;
+		}
+		p = flight(p0, v0, drag, fall, air, t, &(*v));
+	}
+	if (((p.y >= h) && (v0.y >= 0.5))) {
+		return p;
+	}
+	var slide: f32 = select(min(landing(p0.y, v0.y, drag, fall, h), t), 0.0, (v0.y < 0.5));
+	p0 = flight(p0, v0, drag, fall, air, slide, &(*v));
+	p0.y = h;
+	(*rest) = (t - slide);
+	(*v) = vec3<f32>(0.0);
+	return p0;
+}`, `fn other_side(world: vec3<f32>, forward: vec3<f32>, fire_at: vec3<f32>, side: f32) -> bool {
+	return ((side != 0.0) && ((dot((fire_at - world), forward) * side) < 0.0));
+}`, `fn spark_path(id: u32, t: f32, rest: ptr<function, f32>, seed: f32, ground: f32, open: f32, wind: vec3<f32>) -> vec3<f32> {
+	var way: vec3<f32> = way_out(rnd(id, 2u, seed), rnd(id, 3u, seed), open);
+	var a: f32 = rnd(id, 4u, seed);
+	var b: f32 = rnd(id, 5u, seed);
+	var v: vec3<f32>;
+	if ((rnd(id, 1u, seed) < 0.28)) {
+		way = normalize((way + vec3<f32>(0.0, 0.35, 0.0)));
+		return thrown((way * 0.3), (way * mix(6.0, 23.0, (a * a))), mix(0.35, 1.1, b), 9.8, (wind * 0.3), 0.34, (ground + 0.015), t, &v, &(*rest));
+	}
+	var drag: f32 = mix(2.6, 6.5, b);
+	var reach: f32 = mix(2.2, 10.0, pow(a, 1.5));
+	return thrown((way * 0.3), ((way * reach) * drag), drag, 7.0, wind, 0.2, (ground + 0.01), t, &v, &(*rest));
+}`],
+	},
+	blastSparkLight: {
+		args: [{"name":"across","type":"vec2"},{"name":"heat","type":"vec3"},{"name":"ramp","type":"sampler2D","uniform":true,"sampler":true},{"name":"t_max","type":"float","uniform":true},{"name":"glow","type":"float","uniform":true}],
+		returns: 'vec3',
+		code: `fn blast_spark_light(across: vec2<f32>, heat: vec3<f32>, ramp: texture_2d<f32>, ramp_s: sampler, t_max: f32, glow: f32) -> vec3<f32> {
+	var d: f32 = length(vec2<f32>(across.x, max((abs(across.y) - heat.z), 0.0)));
+	return (((textureSampleLevel(ramp, ramp_s, vec2<f32>((heat.x / t_max), 0.5), 0.0).xyz * glow) * heat.y) * exp(((-(d) * d) * 2.6)));
+}`,
+		includes: [],
+	},
+	blastPiece: {
+		args: [{"name":"n","type":"uint"},{"name":"big","type":"bool"},{"name":"shape","type":"vec3"},{"name":"normal","type":"vec3"},{"name":"eye","type":"vec3"},{"name":"ahead","type":"vec3"},{"name":"pixel","type":"float"},{"name":"age","type":"float","uniform":true},{"name":"seed","type":"float","uniform":true},{"name":"centre","type":"vec3","uniform":true},{"name":"scale","type":"float","uniform":true},{"name":"ground","type":"float","uniform":true},{"name":"open","type":"float","uniform":true},{"name":"wind","type":"vec3","uniform":true},{"name":"color","type":"vec3","uniform":true},{"name":"stay","type":"float","uniform":true}],
+		returns: 'mat4',
+		code: `fn blast_piece(n: u32, big: bool, shape: vec3<f32>, normal: vec3<f32>, eye: vec3<f32>, ahead: vec3<f32>, pixel: f32, age: f32, seed: f32, centre: vec3<f32>, scale: f32, ground: f32, open: f32, wind: vec3<f32>, color: vec3<f32>, stay: f32) -> mat4x4<f32> {
+	var id: u32 = (n + 5000u);
+	var a: f32 = rnd(id, 1u, seed);
+	var b: f32 = rnd(id, 2u, seed);
+	var c: f32 = rnd(id, 3u, seed);
+	var way: vec3<f32> = normalize((way_out(rnd(id, 4u, seed), rnd(id, 5u, seed), open) + vec3<f32>(0.0, (0.25 * (1.0 - open)), 0.0)));
+	var size: f32 = select(mix(0.008, 0.042, (a * a)), mix(0.035, 0.12, (a * a)), big);
+	var speed: f32 = select(mix(5.0, 32.0, (b * b)), mix(5.0, 17.0, b), big);
+	var drag: f32 = select(mix(0.7, 2.6, c), mix(0.12, 0.35, c), big);
+	var t: f32 = (age - (rnd(id, 6u, seed) * 0.02));
+	var v: vec3<f32>;
+	var rest: f32;
+	var p: vec3<f32> = thrown((way * 0.35), (way * speed), drag, 9.8, (wind * 0.1), 0.3, (ground + (size * 0.4)), max(t, 0.0), &v, &rest);
+	var axis: vec3<f32> = normalize((vec3<f32>(rnd(id, 7u, seed), rnd(id, 8u, seed), rnd(id, 9u, seed)) - 0.499));
+	var turn: mat3x3<f32> = turned(axis, ((rnd(id, 10u, seed) * 6.283185307179586) + (mix(4.0, 26.0, rnd(id, 11u, seed)) * (t - rest))));
+	var gone: f32 = smoothstep((stay - 1.2), stay, (age + (rnd(id, 12u, seed) * 1.5)));
+	var s: f32 = select(0.0, ((size * (1.0 - gone)) * pow(scale, 0.7)), (t > 0.0));
+	var least: f32 = ((max(dot(((centre + (p * scale)) - eye), ahead), 0.01) * 1.2) * pixel);
+	if ((s < least)) {
+		s = select(0.0, least, (rnd(id, 13u, seed) < (s / least)));
+	}
+	var warm: f32 = rnd(id, 15u, seed);
+	var T: f32 = select(0.0, (0.85 * exp((-(t) / mix(0.5, 1.8, (warm * 3.0))))), (warm < 0.33));
+	return mat4x4<f32>(vec4<f32>(((centre + (p * scale)) + ((turn * shape) * s)), T), vec4<f32>((turn * normal), 0.0), vec4<f32>((color * mix(0.45, 1.5, rnd(id, 14u, seed))), 0.0), vec4<f32>(0.0));
+}`,
+		includes: [`fn rnd(id: u32, k: u32, seed: f32) -> f32 {
+	var n: u32 = ((((id * 1973u) + (k * 9277u)) + (u32((seed * 60013.0)) * 26699u)) + 1u);
+	n = ((n ^ 61u) ^ (n >> 16u));
+	n *= 9u;
+	n = (n ^ (n >> 4u));
+	n *= 668265261u;
+	n = (n ^ (n >> 15u));
+	return (f32((n & 16777215u)) / 16777215.0);
+}`, `fn way_out(a: f32, b: f32, open: f32) -> vec3<f32> {
+	var y: f32 = mix(b, ((b * 2.0) - 1.0), open);
+	var r: f32 = sqrt(max((1.0 - (y * y)), 0.0));
+	return vec3<f32>((cos((a * 6.283185307179586)) * r), y, (sin((a * 6.283185307179586)) * r));
+}`, `fn flight(p0: vec3<f32>, v0: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, t: f32, v: ptr<function, vec3<f32>>) -> vec3<f32> {
+	var drift: vec3<f32> = (air - vec3<f32>(0.0, (fall / drag), 0.0));
+	var e: f32 = exp((-(drag) * t));
+	(*v) = (drift + ((v0 - drift) * e));
+	return ((p0 + (drift * t)) + (((v0 - drift) * (1.0 - e)) / drag));
+}`, `fn landing(y0: f32, vy: f32, drag: f32, fall: f32, h: f32) -> f32 {
+	var d: f32 = (-(fall) / drag);
+	var t: f32 = select(0.0, (((y0 - h) + ((vy - d) / drag)) / -(d)), (vy > d));
+	for (var i: i32 = 0; (i < 7); i++) {
+		var e: f32 = exp((-(drag) * t));
+		var y: f32 = (((y0 + (d * t)) + (((vy - d) * (1.0 - e)) / drag)) - h);
+		t = max((t - (y / min((d + ((vy - d) * e)), -(0.001)))), 0.0);
+	}
+	return t;
+}`, `fn thrown(p0_in: vec3<f32>, v0_in: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, bounce: f32, h: f32, t_in: f32, v: ptr<function, vec3<f32>>, rest: ptr<function, f32>) -> vec3<f32> {
+	var p0 = p0_in;
+	var v0 = v0_in;
+	var t = t_in;
+	(*rest) = 0.0;
+	p0.y = max(p0.y, h);
+	var p: vec3<f32> = flight(p0, v0, drag, fall, air, t, &(*v));
+	if ((h < -(1e5))) {
+		return p;
+	}
+	for (var i: i32 = 0; (i < 2); i++) {
+		if ((p.y >= h)) {
+			return p;
+		}
+		var hit: f32 = min(landing(p0.y, v0.y, drag, fall, h), t);
+		p0 = flight(p0, v0, drag, fall, air, hit, &(*v));
+		p0.y = h;
+		t -= hit;
+		v0 = vec3<f32>(((*v).x * 0.55), (-((*v).y) * bounce), ((*v).z * 0.55));
+		if ((v0.y < 0.5)) {
+			break;
+		}
+		p = flight(p0, v0, drag, fall, air, t, &(*v));
+	}
+	if (((p.y >= h) && (v0.y >= 0.5))) {
+		return p;
+	}
+	var slide: f32 = select(min(landing(p0.y, v0.y, drag, fall, h), t), 0.0, (v0.y < 0.5));
+	p0 = flight(p0, v0, drag, fall, air, slide, &(*v));
+	p0.y = h;
+	(*rest) = (t - slide);
+	(*v) = vec3<f32>(0.0);
+	return p0;
+}`, `fn turned(axis: vec3<f32>, angle: f32) -> mat3x3<f32> {
+	var c: f32 = cos(angle);
+	var s: f32 = sin(angle);
+	var k: f32 = (1.0 - c);
+	return mat3x3<f32>(vec3<f32>((c + ((axis.x * axis.x) * k)), (((axis.x * axis.y) * k) + (axis.z * s)), (((axis.x * axis.z) * k) - (axis.y * s))), vec3<f32>((((axis.x * axis.y) * k) - (axis.z * s)), (c + ((axis.y * axis.y) * k)), (((axis.y * axis.z) * k) + (axis.x * s))), vec3<f32>((((axis.x * axis.z) * k) + (axis.y * s)), (((axis.y * axis.z) * k) - (axis.x * s)), (c + ((axis.z * axis.z) * k))));
+}`],
+	},
+	blastPieceGlow: {
+		args: [{"name":"T","type":"float"},{"name":"ramp","type":"sampler2D","uniform":true,"sampler":true},{"name":"t_max","type":"float","uniform":true}],
+		returns: 'vec3',
+		code: `fn blast_piece_glow(T: f32, ramp: texture_2d<f32>, ramp_s: sampler, t_max: f32) -> vec3<f32> {
+	return ((textureSampleLevel(ramp, ramp_s, vec2<f32>((T / t_max), 0.5), 0.0).xyz * smoothstep(0.25, 0.5, T)) * 3.0);
+}`,
+		includes: [],
+	},
+	blastPuff: {
+		args: [{"name":"n","type":"uint"},{"name":"kind","type":"uint"},{"name":"lump","type":"vec4"},{"name":"part","type":"int"},{"name":"age","type":"float","uniform":true},{"name":"seed","type":"float","uniform":true},{"name":"scale","type":"float","uniform":true},{"name":"ground","type":"float","uniform":true},{"name":"open","type":"float","uniform":true},{"name":"wind","type":"vec3","uniform":true},{"name":"dust_color","type":"vec3","uniform":true},{"name":"smoke_color","type":"vec3","uniform":true},{"name":"spray_puffs","type":"int","uniform":true},{"name":"tail_puffs","type":"int","uniform":true},{"name":"ball_radius","type":"float","uniform":true}],
+		returns: 'mat4',
+		code: `fn blast_puff(n: u32, kind: u32, lump: vec4<f32>, part: i32, age: f32, seed: f32, scale: f32, ground: f32, open: f32, wind: vec3<f32>, dust_color: vec3<f32>, smoke_color: vec3<f32>, spray_puffs: i32, tail_puffs: i32, ball_radius: f32) -> mat4x4<f32> {
+	var id: u32 = ((n + 20000u) + (kind * 7000u));
+	var p: vec3<f32> = vec3<f32>(0.0);
+	var wide: f32 = 0.0;
+	var squash: f32 = 1.0;
+	var along: vec3<f32> = vec3<f32>(0.0);
+	var roll: f32 = (rnd(id, 1u, seed) * 6.283185307179586);
+	var tone: vec4<f32> = vec4<f32>(dust_color, 0.0);
+	var burn: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 0.3);
+	var cut: vec4<f32> = vec4<f32>(0.45, 0.0, select(1.0, -(1.0), (rnd(id, 21u, seed) < 0.5)), 0.0);
+	var flash: f32 = 0.0;
+	var rim: f32 = 0.0;
+	if ((kind == 0u)) {
+		var life: f32 = mix(1.6, 4.4, rnd(id, 2u, seed));
+		var t: f32 = (age - 0.03);
+		if ((((t > 0.0) && (t < life)) && (open < 0.99))) {
+			var inner: f32 = step(rnd(id, 3u, seed), 0.3);
+			var a: f32 = ((f32(n) + rnd(id, 4u, seed)) * 2.39996);
+			var far: f32 = pow(rnd(id, 5u, seed), 1.4);
+			var reach: f32 = mix(mix(2.6, 5.9, far), mix(0.5, 2.8, far), inner);
+			var drag: f32 = mix(2.8, 5.0, rnd(id, 6u, seed));
+			var gone: f32 = (1.0 - exp((-(drag) * t)));
+			var u: f32 = (t / life);
+			wide = (mix(0.3, mix(0.8, 1.9, rnd(id, 7u, seed)), (1.0 - exp((-(t) * 2.2)))) + (t * 0.22));
+			squash = mix(0.42, 0.7, rnd(id, 11u, seed));
+			p = (vec3<f32>(cos(a), 0.0, sin(a)) * (0.5 + (reach * gone)));
+			p.y = ((ground + ((wide * squash) * 0.6)) + ((mix(0.02, 0.35, rnd(id, 8u, seed)) * t) * (0.4 + inner)));
+			p += (wind * (t - ((1.0 - exp((-(1.2) * t))) / 1.2)));
+			roll = ((rnd(id, 9u, seed) - 0.5) * (0.7 + (t * 0.3)));
+			tone = vec4<f32>((dust_color * mix(0.8, 1.15, rnd(id, 10u, seed))), (((mix(0.55, 0.3, (far * (1.0 - inner))) * smoothstep(0.0, 0.1, t)) * pow((1.0 - u), 1.4)) * (1.0 - open)));
+			burn.z = mix(0.0, 0.25, u);
+			burn.w = (0.7 * scale);
+			let t_0 = vec2<f32>(0.95, 0.5); cut.x = t_0.x; cut.y = t_0.y;
+			cut.w = 1.4;
+			rim = 1.0;
+		}
+	} else if ((kind == 1u)) {
+		var j: u32 = ((n / u32(spray_puffs)) + 300u);
+		var f: u32 = ((j / 6u) + 5000u);
+		var k: f32 = (f32((n % u32(spray_puffs))) / f32(max((spray_puffs - 1), 1)));
+		var life: f32 = (mix(0.28, 0.85, rnd(j, 1u, seed)) * mix(1.25, 0.8, k));
+		if (((age > 0.0) && (age < life))) {
+			var way: vec3<f32> = way_out(rnd(f, 2u, seed), (pow(rnd(f, 3u, seed), 1.3) * 0.92), open);
+			way += ((vec3<f32>(rnd(j, 2u, seed), rnd(j, 3u, seed), rnd(j, 6u, seed)) - 0.5) * 0.8);
+			way.y = mix(max(way.y, 0.03), way.y, open);
+			way = normalize(way);
+			var drag: f32 = mix(7.0, 14.0, rnd(j, 4u, seed));
+			var reach: f32 = (mix(1.6, 3.9, rnd(f, 5u, seed)) * mix(0.5, 1.2, rnd(j, 5u, seed)));
+			var u: f32 = (age / life);
+			var v: vec3<f32>;
+			p = flight((way * 0.2), (((way * reach) * drag) * mix(0.4, 1.0, k)), drag, (9.8 * 1.6), (wind * 0.6), age, &v);
+			p.y = max(p.y, (ground + 0.04));
+			wide = ((mix(0.03, 0.085, rnd(j, 7u, seed)) * mix(1.7, 0.8, k)) * (1.0 + (4.0 * (1.0 - exp((-(age) * 2.4))))));
+			along = (((((way * reach) * 0.6) / f32(max((spray_puffs - 1), 1))) * 0.78) * (1.0 - exp((-(drag) * age))));
+			roll = 0.0;
+			tone = vec4<f32>((dust_color * mix(0.16, 0.6, rnd(j, 8u, seed))), ((mix(0.75, 0.95, k) * smoothstep(0.0, 0.012, age)) * pow((1.0 - u), 1.2)));
+			burn.z = mix(0.02, 0.5, u);
+			burn.w = (0.1 * scale);
+			let t_1 = vec2<f32>(0.7, 0.35); cut.x = t_1.x; cut.y = t_1.y;
+			cut.w = 0.6;
+		}
+	} else if ((kind == 2u)) {
+		var j: u32 = (n / u32(tail_puffs));
+		var k: u32 = (n % u32(tail_puffs));
+		var until: f32 = mix(1.0, 3.1, rnd((j + 900u), 5u, seed));
+		var fat: f32 = (mix(0.5, 0.95, rnd((j + 900u), 6u, seed)) * select(1.0, 1.7, ((j % 4u) == 0u)));
+		var born: f32;
+		var gap: f32 = 0.022;
+		if ((k < 4u)) {
+			born = (min(age, until) - (f32(k) * gap));
+		} else {
+			var x: f32 = (((f32(k) - 4.0) + rnd(id, 2u, seed)) / f32((tail_puffs - 4)));
+			born = (until * pow(x, 1.4));
+			gap = (((until * 1.4) / f32((tail_puffs - 4))) * pow(x, 0.4));
+		}
+		var t: f32 = (age - born);
+		var flame: f32 = (mix(0.10, 0.26, rnd(id, 3u, seed)) * mix(0.8, 1.3, fat));
+		var life: f32 = mix(0.6, 1.9, rnd(id, 4u, seed));
+		if (((((born >= 0.0) && (t > 0.0)) && (t < life)) && ((k >= 4u) || (age < until)))) {
+			var v: vec3<f32>;
+			var rest: f32;
+			p = chunk(j, born, &v, &rest, seed, ground, open, wind);
+			var drift: f32 = (t - ((1.0 - exp((-(3.0) * t))) / 3.0));
+			p += ((v * 0.07) * (1.0 - exp((-(6.0) * t))));
+			p += ((wind + vec3<f32>(0.0, mix(0.7, 1.5, rnd(id, 5u, seed)), 0.0)) * drift);
+			p.y += (select(0.3, 1.3, (rest > 0.0)) * min(t, flame));
+			p += ((vec3<f32>(rnd(id, 6u, seed), rnd(id, 7u, seed), rnd(id, 8u, seed)) - 0.5) * (0.04 + (0.45 * drift)));
+			var dying: f32 = (1.0 - (smoothstep(0.55, 1.0, (born / until)) * 0.65));
+			wide = (((mix(0.055, 0.1, rnd(id, 9u, seed)) * fat) * dying) * (1.0 + (3.2 * pow(t, 0.7))));
+			along = ((v * gap) * 1.25);
+			roll += (((rnd(id, 10u, seed) - 0.5) * t) * 2.0);
+			var u: f32 = (t / life);
+			var cold: f32 = (t / flame);
+			tone = vec4<f32>((smoke_color * mix(0.8, 1.5, rnd(id, 11u, seed))), (((0.3 * dying) * smoothstep(0.35, 1.5, cold)) * pow((1.0 - u), 1.4)));
+			burn = vec4<f32>(mix(1.2, 0.5, min(cold, 1.0)), ((1.0 - smoothstep(0.4, 1.0, cold)) * mix(0.6, 1.1, rnd(id, 12u, seed))), mix(0.0, 0.3, u), (0.08 * scale));
+			let t_2 = vec2<f32>(mix(0.45, 1.0, min((cold * 0.6), 1.0)), 0.5); cut.x = t_2.x; cut.y = t_2.y;
+			cut.w = min(cold, 2.0);
+		}
+	} else if ((kind == 4u)) {
+		var l: vec4<f32> = lump;
+		id = (u32((l.w + 0.5)) + 60000u);
+		var u: f32 = (age / 5.8);
+		if (((u >= 0.0) && (u < 1.0))) {
+			p = (l.xyz + (wind * (age - ((1.0 - exp((-(1.2) * age))) / 1.2))));
+			wide = (ball_radius * mix(0.36, 0.58, rnd(id, 2u, seed)));
+			p.y = max(p.y, (ground + (wide * 0.45)));
+			roll = ((rnd(id, 1u, seed) * 6.283185307179586) + (((rnd(id, 3u, seed) - 0.5) * age) * 1.4));
+			var T: f32 = (0.3 + (1.15 * exp((-(age) * mix(0.75, 1.5, rnd(id, 4u, seed))))));
+			tone = vec4<f32>((smoke_color * mix(0.5, 1.1, rnd(id, 5u, seed))), ((0.96 * smoothstep(0.0, 0.02, age)) * pow((1.0 - u), 1.3)));
+			burn = vec4<f32>(T, smoothstep(0.4, 0.62, T), mix(0.0, 0.3, u), (0.6 * scale));
+			cut = vec4<f32>(mix(0.4, 1.3, smoothstep(0.2, 0.7, u)), 0.15, select(1.0, -(1.0), (rnd(id, 21u, seed) < 0.5)), (u * 2.0));
+		}
+	} else if (((age >= 0.0) && (age < 0.16))) {
+		flash = exp((-(age) / 0.030));
+		wide = 5.0;
+		p.y = (0.8 * (1.0 - open));
+		roll = 0.0;
+	}
+	if ((part == 0)) {
+		return mat4x4<f32>(vec4<f32>(p, wide), vec4<f32>(along, squash), tone, burn);
+	}
+	return mat4x4<f32>(cut, vec4<f32>(roll, rim, flash, floor((rnd(id, 20u, seed) * 15.999))), vec4<f32>(0.0), vec4<f32>(0.0));
+}`,
+		includes: [`fn rnd(id: u32, k: u32, seed: f32) -> f32 {
+	var n: u32 = ((((id * 1973u) + (k * 9277u)) + (u32((seed * 60013.0)) * 26699u)) + 1u);
+	n = ((n ^ 61u) ^ (n >> 16u));
+	n *= 9u;
+	n = (n ^ (n >> 4u));
+	n *= 668265261u;
+	n = (n ^ (n >> 15u));
+	return (f32((n & 16777215u)) / 16777215.0);
+}`, `fn way_out(a: f32, b: f32, open: f32) -> vec3<f32> {
+	var y: f32 = mix(b, ((b * 2.0) - 1.0), open);
+	var r: f32 = sqrt(max((1.0 - (y * y)), 0.0));
+	return vec3<f32>((cos((a * 6.283185307179586)) * r), y, (sin((a * 6.283185307179586)) * r));
+}`, `fn flight(p0: vec3<f32>, v0: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, t: f32, v: ptr<function, vec3<f32>>) -> vec3<f32> {
+	var drift: vec3<f32> = (air - vec3<f32>(0.0, (fall / drag), 0.0));
+	var e: f32 = exp((-(drag) * t));
+	(*v) = (drift + ((v0 - drift) * e));
+	return ((p0 + (drift * t)) + (((v0 - drift) * (1.0 - e)) / drag));
+}`, `fn landing(y0: f32, vy: f32, drag: f32, fall: f32, h: f32) -> f32 {
+	var d: f32 = (-(fall) / drag);
+	var t: f32 = select(0.0, (((y0 - h) + ((vy - d) / drag)) / -(d)), (vy > d));
+	for (var i: i32 = 0; (i < 7); i++) {
+		var e: f32 = exp((-(drag) * t));
+		var y: f32 = (((y0 + (d * t)) + (((vy - d) * (1.0 - e)) / drag)) - h);
+		t = max((t - (y / min((d + ((vy - d) * e)), -(0.001)))), 0.0);
+	}
+	return t;
+}`, `fn thrown(p0_in: vec3<f32>, v0_in: vec3<f32>, drag: f32, fall: f32, air: vec3<f32>, bounce: f32, h: f32, t_in: f32, v: ptr<function, vec3<f32>>, rest: ptr<function, f32>) -> vec3<f32> {
+	var p0 = p0_in;
+	var v0 = v0_in;
+	var t = t_in;
+	(*rest) = 0.0;
+	p0.y = max(p0.y, h);
+	var p: vec3<f32> = flight(p0, v0, drag, fall, air, t, &(*v));
+	if ((h < -(1e5))) {
+		return p;
+	}
+	for (var i: i32 = 0; (i < 2); i++) {
+		if ((p.y >= h)) {
+			return p;
+		}
+		var hit: f32 = min(landing(p0.y, v0.y, drag, fall, h), t);
+		p0 = flight(p0, v0, drag, fall, air, hit, &(*v));
+		p0.y = h;
+		t -= hit;
+		v0 = vec3<f32>(((*v).x * 0.55), (-((*v).y) * bounce), ((*v).z * 0.55));
+		if ((v0.y < 0.5)) {
+			break;
+		}
+		p = flight(p0, v0, drag, fall, air, t, &(*v));
+	}
+	if (((p.y >= h) && (v0.y >= 0.5))) {
+		return p;
+	}
+	var slide: f32 = select(min(landing(p0.y, v0.y, drag, fall, h), t), 0.0, (v0.y < 0.5));
+	p0 = flight(p0, v0, drag, fall, air, slide, &(*v));
+	p0.y = h;
+	(*rest) = (t - slide);
+	(*v) = vec3<f32>(0.0);
+	return p0;
+}`, `fn chunk(j: u32, t: f32, v: ptr<function, vec3<f32>>, rest: ptr<function, f32>, seed: f32, ground: f32, open: f32, wind: vec3<f32>) -> vec3<f32> {
+	var n: u32 = (j + 900u);
+	var way: vec3<f32> = way_out(rnd(n, 1u, seed), mix(0.22, 0.9, rnd(n, 2u, seed)), open);
+	var quick: f32 = rnd(n, 3u, seed);
+	return thrown((way * 0.4), (way * mix(8.5, 18.0, quick)), mix(0.18, 0.45, rnd(n, 4u, seed)), 9.8, (wind * 0.1), 0.22, (ground + 0.05), t, &(*v), &(*rest));
+}`],
+	},
+	blastQuad: {
+		args: [{"name":"place","type":"vec4"},{"name":"stretch","type":"vec4"},{"name":"roll","type":"float"},{"name":"bright","type":"bool"},{"name":"eye","type":"vec3"},{"name":"right","type":"vec3"},{"name":"up","type":"vec3"},{"name":"ahead","type":"vec3"},{"name":"centre","type":"vec3","uniform":true},{"name":"scale","type":"float","uniform":true},{"name":"fire_at","type":"vec3","uniform":true},{"name":"side","type":"float","uniform":true}],
+		returns: 'mat4',
+		code: `fn blast_quad(place: vec4<f32>, stretch: vec4<f32>, roll: f32, bright: bool, eye: vec3<f32>, right_in: vec3<f32>, up_in: vec3<f32>, ahead: vec3<f32>, centre: vec3<f32>, scale: f32, fire_at: vec3<f32>, side: f32) -> mat4x4<f32> {
+	var right = right_in;
+	var up = up_in;
+	var world: vec3<f32> = (centre + (place.xyz * scale));
+	var wide: f32 = (place.w * scale);
+	if (bright) {
+		if (((side < 0.0) || (dot((world - eye), ahead) < 0.1))) {
+			wide = 0.0;
+		}
+	} else if (other_side(world, ahead, fire_at, side)) {
+		wide = 0.0;
+	}
+	var to_eye: vec3<f32> = normalize((eye - world));
+	var tall: f32 = (wide * stretch.w);
+	var seen: vec3<f32> = ((stretch.xyz - (to_eye * dot(stretch.xyz, to_eye))) * scale);
+	var len: f32 = length(seen);
+	if ((len > (wide * 0.3))) {
+		up = (seen / len);
+		right = normalize(cross(up, to_eye));
+		tall = (wide + len);
+	} else {
+		var c: f32 = cos(roll);
+		var s: f32 = sin(roll);
+		var r: vec3<f32> = ((right * c) + (up * s));
+		up = ((up * c) - (right * s));
+		right = r;
+	}
+	return mat4x4<f32>(vec4<f32>(world, wide), vec4<f32>(right, 0.0), vec4<f32>(up, tall), vec4<f32>(to_eye, 0.0));
+}`,
+		includes: [`fn other_side(world: vec3<f32>, forward: vec3<f32>, fire_at: vec3<f32>, side: f32) -> bool {
+	return ((side != 0.0) && ((dot((fire_at - world), forward) * side) < 0.0));
+}`],
+	},
+	blastPicture: {
+		args: [{"name":"corner","type":"vec2"},{"name":"turned_over","type":"float"},{"name":"tile","type":"float"}],
+		returns: 'vec2',
+		code: `fn blast_picture(corner: vec2<f32>, turned_over: f32, tile: f32) -> vec2<f32> {
+	return ((((vec2<f32>((corner.x * turned_over), -(corner.y)) * 0.5) + 0.5) + vec2<f32>((tile - 4.0 * floor(tile / 4.0)), floor((tile / 4.0)))) * 0.25);
+}`,
+		includes: [],
+	},
+	blastFlash: {
+		args: [{"name":"corner","type":"vec2"},{"name":"strength","type":"float"},{"name":"in_sight","type":"float"}],
+		returns: 'vec3',
+		code: `fn blast_flash(corner: vec2<f32>, strength: f32, in_sight: f32) -> vec3<f32> {
+	var d: f32 = dot(corner, corner);
+	return ((((vec3<f32>(1.0, 0.80, 0.52) * ((exp((-(d) * 7.0)) * 2.4) + (exp((-(d) * 40.0)) * 14.0))) * strength) * in_sight) * smoothstep(1.0, 0.5, d));
+}`,
+		includes: [],
+	},
+	puffPaint: {
+		args: [{"name":"puff","type":"vec4"},{"name":"corner","type":"vec2"},{"name":"rim","type":"float"},{"name":"room","type":"float"},{"name":"far","type":"float"},{"name":"tone","type":"vec4"},{"name":"burn","type":"vec4"},{"name":"cut","type":"vec4"},{"name":"ramp","type":"sampler2D","uniform":true,"sampler":true},{"name":"t_max","type":"float","uniform":true},{"name":"glow","type":"float","uniform":true},{"name":"ambient","type":"vec3","uniform":true}],
+		returns: 'mat4',
+		code: `fn puff_paint(puff: vec4<f32>, corner: vec2<f32>, rim: f32, room: f32, far: f32, tone: vec4<f32>, burn: vec4<f32>, cut: vec4<f32>, ramp: texture_2d<f32>, ramp_s: sampler, t_max: f32, glow: f32, ambient: vec3<f32>) -> mat4x4<f32> {
+	var body: f32 = ((smoothstep(burn.z, (burn.z + cut.x), puff.w) * clamp((room / burn.w), 0.0, 1.0)) * smoothstep(0.15, 1.2, far));
+	var fade: f32 = max((1.0 - dot(corner, corner)), 0.0);
+	body *= mix(1.0, ((fade * fade) * (3.0 - (2.0 * fade))), rim);
+	var paint: vec4<f32> = ((vec4<f32>(tone.xyz, 1.0) * body) * tone.w);
+	var inlet: vec3<f32> = mix(vec3<f32>(((puff.xy * 2.0) - 1.0), puff.z), vec3<f32>(0.0, 0.0, 0.72), vec3<f32>(cut.y));
+	var fire: vec3<f32> = ((paint.xyz * ambient) * (0.35 + (0.65 * inlet.z)));
+	if ((burn.y > 0.0)) {
+		var T: f32 = (burn.x * mix(0.62, 1.14, (puff.w * puff.z)));
+		fire += (((textureSampleLevel(ramp, ramp_s, vec2<f32>((T / t_max), 0.5), 0.0).xyz * glow) * burn.y) * body);
+		paint.w = max(paint.w, min(((body * burn.y) * 1.1), 1.0));
+	}
+	return mat4x4<f32>(paint, vec4<f32>(inlet, 0.0), vec4<f32>(fire, 0.0), vec4<f32>(0.0));
+}`,
+		includes: [],
+	},
+	puffLit: {
+		args: [{"name":"l","type":"vec3"},{"name":"view","type":"vec3"},{"name":"inlet","type":"vec3"},{"name":"cover","type":"float"},{"name":"axis_x","type":"vec3"},{"name":"axis_y","type":"vec3"}],
+		returns: 'float',
+		code: `fn puff_lit(l: vec3<f32>, view: vec3<f32>, inlet: vec3<f32>, cover: f32, axis_x: vec3<f32>, axis_y: vec3<f32>) -> f32 {
+	var got: f32 = (((inlet.z * (0.5 + (0.4 * dot(l, view)))) + ((inlet.x * dot(l, axis_x)) * 0.85)) + ((inlet.y * dot(l, axis_y)) * 0.85));
+	return (max(got, 0.0) + ((0.35 * pow(max(-(dot(l, view)), 0.0), 3.0)) * (1.0 - cover)));
+}`,
+		includes: [],
+	},
+	scorchLook: {
+		args: [{"name":"p","type":"vec3"},{"name":"level","type":"float"},{"name":"texels","type":"float"},{"name":"mark","type":"sampler2D","uniform":true,"sampler":true},{"name":"opacity","type":"float","uniform":true},{"name":"heat","type":"float","uniform":true},{"name":"glow","type":"float","uniform":true},{"name":"ramp","type":"sampler2D","uniform":true,"sampler":true},{"name":"t_max","type":"float","uniform":true}],
+		returns: 'vec4',
+		code: `fn scorch_look(p: vec3<f32>, level: f32, texels: f32, mark: texture_2d<f32>, mark_s: sampler, opacity: f32, heat: f32, glow: f32, ramp: texture_2d<f32>, ramp_s: sampler, t_max: f32) -> vec4<f32> {
+	var edge: vec3<f32> = (0.5 - abs(p));
+	var inside: f32 = (smoothstep(0.0, 0.18, edge.y) * step(0.0, min(edge.x, edge.z)));
+	inside *= smoothstep(0.25, 0.65, abs(level));
+	var lod: f32 = (log2(max(texels, 1e-4)) + 0.7);
+	var burnt: vec2<f32> = ((textureSampleLevel(mark, mark_s, (p.xz + 0.5), max(lod, 0.0)).xy * inside) * opacity);
+	var c: vec3<f32> = vec3<f32>(0.0);
+	if ((heat > 0.01)) {
+		c = ((((textureSampleLevel(ramp, ramp_s, vec2<f32>(((heat * mix(0.7, 1.0, burnt.y)) / t_max), 0.5), 0.0).xyz * glow) * burnt.y) * burnt.y) * smoothstep(0.0, 0.3, heat));
+	}
+	return vec4<f32>(c, (burnt.x * 0.94));
+}`,
+		includes: [],
+	},
+	shockLook: {
+		args: [{"name":"normal","type":"vec3"},{"name":"view","type":"vec3"},{"name":"strength","type":"float","uniform":true}],
+		returns: 'vec4',
+		code: `fn shock_look(normal: vec3<f32>, view: vec3<f32>, strength: f32) -> vec4<f32> {
+	var rim: f32 = (1.0 - clamp(dot(normal, view), 0.0, 1.0));
+	var ring: f32 = (smoothstep(0.55, 0.9, rim) * (1.0 - smoothstep(0.94, 1.0, rim)));
+	return vec4<f32>((((normal.xy * ring) * 0.018) * strength), ((ring * 0.05) * strength), (clamp((ring * 4.0), 0.0, 1.0) * min((strength * 3.0), 1.0)));
+}`,
+		includes: [],
+	},
 } satisfies Record<string, DrawFunction>;

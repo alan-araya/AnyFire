@@ -462,7 +462,9 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _crossFade(server: AnyFireServer, volume: boolean, delta: number): void {
 		if (volume) {
 			if (!this._view) {
-				this._view = server._acquire(this._cells);
+				// (an explosion cannot wait)
+				this._view = server._acquire(this._cells, this._profile.duration > 0);
+				if (!this._view) return;
 				this._dress(server);
 				this._volumeAge = 0;
 				this._volumeAlpha = this._card < 0 ? 1 : 0;

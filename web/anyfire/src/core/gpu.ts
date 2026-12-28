@@ -106,9 +106,29 @@ export class Gpu {
 
 	// ---- passes ----------------------------------------------------------------------------------
 
+	/** Compiles every kernel ahead of time, in parallel: later nothing has to wait for one. */
+	async warm(): Promise<void> {
+		await Promise.all((Object.keys(KERNELS) as KernelName[]).map(async (name) => {
+			if (this.kernels.has(name)) return;
+			const { made, descriptor } = this.describe(name);
+			made.pipeline = await this.device.createComputePipelineAsync(descriptor);
+			if (!this.kernels.has(name)) this.kernels.set(name, made);
+		}));
+		await Promise.all((['3d', '2d_array'] as const).flatMap((dim) => (['rgba16float', 'r32float'] as const).map(async (format) => {
+			this.clears.set(`${dim}|${format}`, await this.device.createComputePipelineAsync(this.eraser(dim, format)));
+		})));
+	}
+
 	private kernel(name: KernelName): Pipeline {
 		const ready = this.kernels.get(name);
 		if (ready) return ready;
+		const { made, descriptor } = this.describe(name);
+		made.pipeline = this.device.createComputePipeline(descriptor);
+		this.kernels.set(name, made);
+		return made;
+	}
+
+	private describe(name: KernelName): { made: Pipeline; descriptor: GPUComputePipelineDescriptor } {
 		const { device } = this;
 		const { code, bindings }: { code: string; bindings: readonly Binding[] } = KERNELS[name];
 		const entries: GPUBindGroupLayoutEntry[] = [];
@@ -129,16 +149,14 @@ export class Gpu {
 			}
 		}
 		const layout = device.createBindGroupLayout({ entries });
-		const made: Pipeline = {
-			layout, bindings, dynamic, push,
-			pipeline: device.createComputePipeline({
+		return {
+			made: { layout, bindings, dynamic, push, pipeline: null as unknown as GPUComputePipeline },
+			descriptor: {
 				label: 'anyfire ' + name,
 				layout: device.createPipelineLayout({ bindGroupLayouts: push ? [layout, this.pushLayout] : [layout] }),
 				compute: { module: device.createShaderModule({ label: 'anyfire ' + name, code }), entryPoint: 'main' },
-			}),
+			},
 		};
-		this.kernels.set(name, made);
-		return made;
 	}
 
 	/** `list[i]` is what the kernel calls binding i. `{ block: floats }` is a parameter block (see `params`). */
@@ -227,19 +245,20 @@ export class Gpu {
 		e.copyTextureToTexture({ texture: from }, { texture: to }, size as [number, number, number]);
 	}
 
+	private eraser(dim: '3d' | '2d_array', format: GPUTextureFormat): GPUComputePipelineDescriptor {
+		const at = dim === '3d' ? 'id' : 'id.xy, 0';
+		const code = `@group(0) @binding(0) var t: texture_storage_${dim}<${format}, write>;
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3<u32>) { textureStore(t, ${at}, vec4<f32>(0.0)); }`;
+		return { label: 'anyfire clear', layout: 'auto', compute: { module: this.device.createShaderModule({ label: 'anyfire clear', code }), entryPoint: 'main' } };
+	}
+
 	/** Fills a 3D texture (or one layer of an array) with zeros. */
 	clear(texture: GPUTexture, layer = -1): void {
 		const { device } = this;
 		const dim = texture.dimension === '3d' ? '3d' : '2d_array';
 		const key = `${dim}|${texture.format}`;
 		let pipeline = this.clears.get(key);
-		if (!pipeline) {
-			const at = dim === '3d' ? 'id' : 'id.xy, 0';
-			const code = `@group(0) @binding(0) var t: texture_storage_${dim}<${texture.format}, write>;
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3<u32>) { textureStore(t, ${at}, vec4<f32>(0.0)); }`;
-			pipeline = device.createComputePipeline({ label: 'anyfire clear', layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } });
-			this.clears.set(key, pipeline);
-		}
+		if (!pipeline) this.clears.set(key, pipeline = device.createComputePipeline(this.eraser(dim, texture.format)));
 		const view = dim === '3d' ? texture.createView() : texture.createView({ dimension: '2d-array', baseArrayLayer: Math.max(layer, 0), arrayLayerCount: 1 });
 		const cp = this.begin();
 		cp.setPipeline(pipeline);

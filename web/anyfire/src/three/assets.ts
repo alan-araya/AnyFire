@@ -40,12 +40,14 @@ export class Assets {
 		return (await wait).clone(true);
 	}
 
-	picture(path: string, colour = false): Texture {
+	/** `flip`: the first row of the file is the top (v = 1), as three.js expects. */
+	picture(path: string, colour = false, flip = true): Texture {
 		const url = this.url(path);
 		let t = this.pictures.get(url);
 		if (!t) {
 			t = new TextureLoader(this.manager).load(url);
 			if (colour) t.colorSpace = SRGBColorSpace;
+			t.flipY = flip;
 			this.pictures.set(url, t);
 		}
 		return t;

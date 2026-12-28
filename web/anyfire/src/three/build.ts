@@ -2,9 +2,12 @@
 import { type Object3D, Group, Matrix4, Vector3 } from 'three';
 import { PREFABS, type PrefabName } from '../generated/prefabs.js';
 import { AnyFire } from './any-fire.js';
+import { AnyFireExplosiveBarrel } from './barrel.js';
 import { AnyFireBurnable } from './burnable.js';
 import { AnyFireCollider } from './collider.js';
 import { AnyFireEmbers } from './embers.js';
+import { AnyFireExplosion } from './explosion.js';
+import { AnyFireProjectile } from './projectile.js';
 import type { AnyFireServer } from './server.js';
 import type { NodeData } from './types.js';
 import { AnyFireWind } from './wind.js';
@@ -18,6 +21,9 @@ export const MAKERS: Record<string, Maker> = {
 	AnyFireBurnable: (p) => new AnyFireBurnable(p),
 	AnyFireCollider: (p) => new AnyFireCollider(p),
 	AnyFireWind: (p) => new AnyFireWind(p),
+	AnyFireExplosion: (p) => new AnyFireExplosion(p),
+	AnyFireProjectile: (p) => new AnyFireProjectile(p),
+	AnyFireExplosiveBarrel: (p) => new AnyFireExplosiveBarrel(p),
 	// (who they follow is known once the whole tree is there)
 	AnyFireEmbers: ({ fire: _f, meshes: _m, ...p }) => new AnyFireEmbers(p),
 };
@@ -62,7 +68,9 @@ async function grow(d: NodeData, server: AnyFireServer, o: BuildOptions, late: (
 	node.name = d.name;
 	if (d.meta) Object.assign(node.userData, d.meta);
 	place(node, d);
-	const made = await Promise.all((d.children ?? []).map(async (c) => {
+	// (these two make their own parts)
+	const parts = node instanceof AnyFireExplosion || node instanceof AnyFireProjectile ? [] : (d.children ?? []).filter((c) => c.type !== 'CollisionShape3D');
+	const made = await Promise.all(parts.map(async (c) => {
 		// no type of its own: something inside a model that the scene changes
 		if (!c.type && !c.model && !c.prefab && !c.object) {
 			const inner = node!.getObjectByName(c.name);

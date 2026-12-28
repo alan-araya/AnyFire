@@ -32,7 +32,8 @@ function test(expr, macros) {
 }
 
 function gather(file, macros, out, find) {
-	const text = fs.readFileSync(file, 'utf8').replace(/\r/g, '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '').replace(/\\\n/g, ' ');
+	// (o // de "res://" num #include não é comentário)
+	const text = fs.readFileSync(file, 'utf8').replace(/\r/g, '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(?<!:)\/\/[^\n]*/g, '').replace(/\\\n/g, ' ');
 	const stack = [];
 	for (const line of text.split('\n')) {
 		const m = line.match(/^\s*#\s*(\w+|\[compute\])\s*(.*)$/);
