@@ -1,0 +1,82 @@
+// The bridge between the drawing functions that come from the Godot shaders (generated/draw.ts) and
+// the node materials of three.js. The typings of TSL do not follow raw shader code, so this file
+// and the materials use loose types.
+import {
+	CustomBlending, DataTexture, DataUtils, ExternalTexture, HalfFloatType, LinearFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
+	type MeshBasicNodeMaterial, type Texture,
+} from 'three/webgpu';
+import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, viewportDepthTexture, wgslFn } from 'three/tsl';
+import { DRAW, type DrawFunction } from '../generated/draw.js';
+import { AnyFireProfile, LUT_SIZE } from '../core/profile.js';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Node = any;
+
+const camel = (s: string) => s.replace(/_+(\w)/g, (_, c: string) => c.toUpperCase());
+const made = new Map<string, Node>();
+const native = (code: string, includes: Node[] = []): Node => {
+	let f = made.get(code);
+	if (!f) made.set(code, f = wgslFn(code, includes));
+	return f;
+};
+
+/**
+ * Calls one of the drawing functions. `values` has its arguments by name, in camelCase: nodes for
+ * numbers and vectors, texture nodes for textures.
+ */
+export function draw(name: keyof typeof DRAW, values: Record<string, Node>): Node {
+	const f: DrawFunction = DRAW[name];
+	const args: Node[] = [];
+	for (const a of f.args) {
+		const v = values[camel(a.name)];
+		if (v === undefined) throw new Error(`AnyFire: ${name} needs ${camel(a.name)}`);
+		args.push(v);
+		if (a.sampler) args.push(sampler(v));
+	}
+	return native(f.code, f.includes.map((i) => native(i)))(...args);
+}
+
+/**
+ * A texture of the solver as a texture of three.js, without copying anything. This is the only
+ * place that depends on how three.js treats textures that it did not create.
+ */
+export function wrapTexture(source: GPUTexture): Texture {
+	const t = new ExternalTexture(source as never);
+	const layers = source.depthOrArrayLayers;
+	const flags = source.dimension === '3d' ? { is3DTexture: true, isData3DTexture: true, wrapR: ClampToEdgeWrapping } : layers > 1 ? { isArrayTexture: true, isDataArrayTexture: true } : {};
+	Object.assign(t, flags, {
+		format: RGBAFormat, type: HalfFloatType, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter,
+		wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, image: { width: source.width, height: source.height, depth: layers },
+	});
+	return t;
+}
+
+const ramps = new Map<string, DataTexture>();
+/** The colour ramp of a profile. Fires with the same colours share it. */
+export function rampTexture(p: AnyFireProfile): DataTexture {
+	const key = p.lutKey;
+	let t = ramps.get(key);
+	if (!t) {
+		const data = p.lut();
+		t = new DataTexture(Uint16Array.from(data, (x) => DataUtils.toHalfFloat(x)), LUT_SIZE, 1, RGBAFormat, HalfFloatType);
+		t.minFilter = t.magFilter = LinearFilter;
+		t.needsUpdate = true;
+		ramps.set(key, t);
+	}
+	return t;
+}
+
+let depth: Node = null;
+/** View-space Z of the opaque scene behind the pixel. One copy of the depth buffer serves every fire. */
+export function sceneViewZ(): Node {
+	depth ??= viewportDepthTexture(screenUV);
+	return getViewPosition(screenUV, depth.r, cameraProjectionMatrixInverse).z;
+}
+
+/** Settings of a material that gives light and hides what is behind it: colour already multiplied by opacity. */
+export function premultiplied(m: MeshBasicNodeMaterial): void {
+	Object.assign(m, {
+		transparent: true, depthWrite: false, fog: false, lights: false, toneMapped: true,
+		blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+	});
+}

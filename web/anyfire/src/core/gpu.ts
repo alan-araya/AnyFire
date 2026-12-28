@@ -41,6 +41,10 @@ export class Gpu {
 	readonly linearRepeat: GPUSampler;
 	/** False once the device is gone: nothing runs any more. */
 	alive = true;
+	/** Measure the GPU time of each frame (`ms`), where the device can. */
+	timing = false;
+	/** GPU time of the last frame that was measured (ms). */
+	ms = 0;
 
 	private kernels = new Map<string, Pipeline>();
 	private ring: GPUBuffer;
@@ -57,6 +61,7 @@ export class Gpu {
 	private readBuffer: GPUBuffer | null = null;
 	private readPool: GPUBuffer[] = [];
 	private clears = new Map<string, GPUComputePipeline>();
+	private queries: { set: GPUQuerySet; resolve: GPUBuffer; used: number; busy: boolean } | null = null;
 
 	constructor(device: GPUDevice) {
 		this.device = device;
@@ -177,10 +182,26 @@ export class Gpu {
 		return slot * SLOT;
 	}
 
-	run(p: Pass, params = 0, push = -1): void {
+	private begin(): GPUComputePassEncoder {
+		if (this.open) return this.open;
 		this.encoder ??= this.device.createCommandEncoder({ label: 'anyfire' });
-		this.open ??= this.encoder.beginComputePass({ label: 'anyfire' });
-		const cp = this.open;
+		const q = this.timing ? this.clock() : null;
+		const timestampWrites = q && !q.busy && q.used < 126 ? { querySet: q.set, beginningOfPassWriteIndex: q.used++, endOfPassWriteIndex: q.used++ } : undefined;
+		return this.open = this.encoder.beginComputePass({ label: 'anyfire', timestampWrites });
+	}
+
+	private clock() {
+		if (!this.queries && this.device.features.has('timestamp-query')) {
+			this.queries = {
+				set: this.device.createQuerySet({ type: 'timestamp', count: 128 }), used: 0, busy: false,
+				resolve: this.device.createBuffer({ size: 1024, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+			};
+		}
+		return this.queries;
+	}
+
+	run(p: Pass, params = 0, push = -1): void {
+		const cp = this.begin();
 		cp.setPipeline(p.kernel.pipeline);
 		if (p.kernel.dynamic) cp.setBindGroup(0, p.group, [params]);
 		else cp.setBindGroup(0, p.group);
@@ -220,11 +241,10 @@ export class Gpu {
 			this.clears.set(key, pipeline);
 		}
 		const view = dim === '3d' ? texture.createView() : texture.createView({ dimension: '2d-array', baseArrayLayer: Math.max(layer, 0), arrayLayerCount: 1 });
-		this.encoder ??= device.createCommandEncoder({ label: 'anyfire' });
-		this.open ??= this.encoder.beginComputePass({ label: 'anyfire' });
-		this.open.setPipeline(pipeline);
-		this.open.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: view }] }));
-		this.open.dispatchWorkgroups(Math.ceil(texture.width / 4), Math.ceil(texture.height / 4), dim === '3d' ? Math.ceil(texture.depthOrArrayLayers / 4) : 1);
+		const cp = this.begin();
+		cp.setPipeline(pipeline);
+		cp.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: view }] }));
+		cp.dispatchWorkgroups(Math.ceil(texture.width / 4), Math.ceil(texture.height / 4), dim === '3d' ? Math.ceil(texture.depthOrArrayLayers / 4) : 1);
 	}
 
 	/** The encoder of this frame, outside any compute pass. */
@@ -251,6 +271,20 @@ export class Gpu {
 		this.used = 0;
 		if (!this.encoder) return;
 		this.open?.end();
+		const q = this.queries;
+		if (q && !q.busy && q.used > 0) {
+			const { used } = q;
+			q.busy = true;
+			this.encoder.resolveQuerySet(q.set, 0, used, q.resolve, 0);
+			this.read(q.resolve, used * 8, (data) => {
+				const t = new BigUint64Array(data.buffer.slice(data.byteOffset, data.byteOffset + used * 8));
+				let sum = 0;
+				for (let i = 0; i < used; i += 2) sum += Number(t[i + 1]! - t[i]!) / 1e6;
+				this.ms = sum;
+				q.used = 0;
+				q.busy = false;
+			});
+		}
 		this.device.queue.submit([this.encoder.finish()]);
 		this.open = null;
 		this.encoder = null;
@@ -282,6 +316,8 @@ export class Gpu {
 		this.ring.destroy();
 		this.pushBuffer.destroy();
 		this.noise.destroy();
+		this.queries?.set.destroy();
+		this.queries?.resolve.destroy();
 		for (const b of this.readPool) b.destroy();
 		this.readPool = [];
 	}

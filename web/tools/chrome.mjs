@@ -43,7 +43,7 @@ export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicad
 	ws.onmessage = (m) => {
 		const d = JSON.parse(m.data);
 		if (d.id) { wait.get(d.id)?.(d); wait.delete(d.id); }
-		if (d.method === 'Runtime.consoleAPICalled') logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+		if (d.method === 'Runtime.consoleAPICalled' && !/^\[vite\]/.test(d.params.args[0]?.value ?? '')) logs.push(`[${d.params.type}] ` + d.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
 		if (d.method === 'Runtime.exceptionThrown') logs.push('[exceção] ' + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text));
 		if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') logs.push(`[rede] ${d.params.entry.text} ${d.params.entry.url ?? ''}`);
 		if (d.method === 'Page.loadEventFired') wait.get('load')?.();

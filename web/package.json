@@ -13,7 +13,9 @@
 		"preview": "vite preview",
 		"generate": "node tools/generate.mjs",
 		"check": "node tools/generate.mjs --check && tsc -p anyfire",
-		"parity": "node tools/parity.mjs"
+		"parity": "node tools/parity.mjs",
+		"logic": "node tools/logic.mjs",
+		"bench": "node tools/bench.mjs"
 	},
 	"devDependencies": {
 		"@types/three": "^0.188.0",
