@@ -362,6 +362,16 @@ export function reach(prog, entries) {
 	return prog.funcs.filter((f) => uses.has(f.name)).map((f) => ({ ...f, uses: uses.get(f.name) }));
 }
 
+/** Os nomes das funções do arquivo que uma delas chama. */
+export function calls(f, names) {
+	const out = new Set();
+	walk(f.body, (n) => { if (n.n === 'call' && !TYPES.has(n.f) && names.has(n.f)) out.add(n.f); });
+	return [...out];
+}
+
+/** O nome com que uma função sai: com o prefixo do arquivo, para não se confundir com a de outro. */
+export const named = (prefix, name) => (name.startsWith(prefix) ? name : prefix + name);
+
 // ---------------------------------------------------------------- entrada
 
 /** Lê um arquivo e devolve a árvore. `defines`: macros já definidas; `find(nome, de)`: acha um #include. */

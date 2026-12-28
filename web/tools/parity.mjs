@@ -51,7 +51,11 @@ try {
 		rows.push(row);
 		if (r.errors.length) console.log(c, r.errors);
 	}
+	const s = await page.run(() => window.sparks(5));
+	const same = s.alive > 50 && s.other === 0 && s.worst < 0.002;
+	if (!same) failed++;
 	console.table(rows);
+	console.log(`Faíscas pela CPU (sem WebGPU) e pela GPU, 5 s: ${s.alive} no ar, diferença de até ${s.worst.toFixed(5)}${same ? '' : ` e ${s.other} só numa delas: NÃO`}`);
 	console.log(failed ? `${failed} caso(s) fora do limite` : `Os ${rows.length} casos estão dentro do limite (${LIMIT.correlation} no passo 30, ${LIMIT.total}% no fim).`);
 } catch (e) {
 	failed++;

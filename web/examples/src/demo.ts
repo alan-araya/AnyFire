@@ -5,6 +5,7 @@
 //   &q=low|medium|high|ultra   qualidade (sem isso, a que a placa aguenta)
 //   &hud=0                     sem interface      &auto=1   a cena se comanda sozinha
 //   &cam=x,y,z,ax,ay,az        posição e alvo     &slow=0.2 câmera lenta
+//   &webgl=1                   como num navegador sem WebGPU
 import { NoToneMapping, type Ray, Raycaster, RenderPipeline, Scene, type Object3D, type PerspectiveCamera, Vector2, Vector3, WebGPURenderer, type Intersection } from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -83,7 +84,7 @@ export abstract class Demo {
 
 	async start(): Promise<void> {
 		const wait = notice(tr('Loading…'));
-		const renderer = this.renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance' });
+		const renderer = this.renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: query.get('webgl') === '1' });
 		if (this.manyLights) renderer.lighting = new ClusteredLighting();
 		renderer.shadowMap.enabled = true;
 		// a imagem se ajusta à janela, mas não passa de 2,6 milhões de pixels: o traçado de raios sente cada um
@@ -190,7 +191,10 @@ export abstract class Demo {
 		this.statClock += delta;
 		if (this.statClock < 0.4) return;
 		const r = this.server.report();
-		this.hud.setStats(Math.round(this.frames / this.statClock), [
+		this.hud.setStats(Math.round(this.frames / this.statClock), this.server.fallback ? [
+			tr('without WebGPU: flames drawn, not simulated'),
+			tr('fires: %d', r.fires),
+		] : [
 			tr('fire: %s ms of GPU per frame', num(this.server.gpuMs)),
 			tr('fires: %d · 3D: %d (%s M cells) · 2D: %d', r.fires, r.volumes, num(r.cells / 1e6), r.cards),
 			tr('%s quality', tr(this.server.quality)),

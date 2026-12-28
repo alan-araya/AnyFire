@@ -4,12 +4,14 @@
 //   npm run contact                  tocha, 3D e 2D
 //   npm run contact -- campfire 2.2  outro perfil, com as distâncias multiplicadas
 //   npm run contact -- vizinhas      uma caixa em chamas e a do lado
+//   ... --webgl                      sem WebGPU, contra o Compatibility do Godot
 import { spawnSync } from 'node:child_process';
 import { open } from './chrome.mjs';
 import { ENGINE, GODOT } from './paths.mjs';
 
-const [what = 'torch', k = '1'] = process.argv.slice(2);
-const r = spawnSync(ENGINE, ['--path', GODOT, '--audio-driver', 'Dummy', '--position', '6000,3000', '--fixed-fps', '60', '--disable-vsync', '--resolution', '320x180',
+const webgl = process.argv.includes('--webgl');
+const [what = 'torch', k = '1'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const r = spawnSync(ENGINE, ['--path', GODOT, ...(webgl ? ['--rendering-method', 'gl_compatibility'] : []), '--audio-driver', 'Dummy', '--position', '6000,3000', '--fixed-fps', '60', '--disable-vsync', '--resolution', '320x180',
 	'--script', 'tools/anyfire/contato.gd', '--', what, k], { encoding: 'utf8' });
 const godot = {};
 for (const l of r.stdout.split('\n')) {
@@ -17,7 +19,7 @@ for (const l of r.stdout.split('\n')) {
 	if (m) godot[m[1]] = m[2].trim().split(/\s+/).map((x) => x.split('→')).map(([gap, t]) => [gap, t]);
 }
 if (!Object.keys(godot).length) { console.error('O Godot não mediu nada:', r.error?.message ?? '', (r.stdout + r.stderr).slice(-1500)); process.exit(1); }
-const page = await open({ root: 'tests', url: '/burn.html', size: [320, 180] });
+const page = await open({ root: 'tests', url: '/burn.html', size: [320, 180], webgpu: !webgl });
 let failed = 0;
 try {
 	const cases = await page.run((what, k, s) => window.contact(what, k, s), what, Number(k), what === 'vizinhas' ? 45 : 14);

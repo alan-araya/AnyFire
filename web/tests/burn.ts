@@ -64,11 +64,11 @@ Object.assign(window, {
 				}
 			}
 		}
-		const { device } = renderer.backend as unknown as { device: GPUDevice };
+		const { device } = renderer.backend as unknown as { device?: GPUDevice };
 		for (let n = 1; server.time < seconds; n++) {
 			server.update(1 / 60);
 			if (n % 4 === 0) {
-				await device.queue.onSubmittedWorkDone();
+				await device?.queue.onSubmittedWorkDone();
 				await new Promise((ok) => setTimeout(ok, 0));
 			}
 		}
@@ -100,7 +100,7 @@ Object.assign(window, {
 			list[o]!.ignite(new Vector3(at[0]! + i * GAP, at[1], at[2]), radius);
 			list[o]!.fire!.seed = 7;
 		}
-		const { device } = renderer.backend as unknown as { device: GPUDevice };
+		const { device } = renderer.backend as unknown as { device?: GPUDevice };
 		const log: Record<string, number[][]> = Object.fromEntries(names.map((n) => [n, []]));
 		let n = 0;
 		return Object.assign(window, {
@@ -108,7 +108,7 @@ Object.assign(window, {
 				for (let k = 0; k < steps; k++) {
 					server.update(1 / 60);
 					n++;
-					if (n % 4 === 0) await device.queue.onSubmittedWorkDone();
+					if (n % 4 === 0) await device?.queue.onSubmittedWorkDone();
 					if (n % 60 === 0) for (const o of names) log[o]!.push([list[o]!.burning, list[o]!.consumed].map((x) => +x.toFixed(4)));
 				}
 				return log;

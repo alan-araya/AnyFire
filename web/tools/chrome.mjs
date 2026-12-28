@@ -28,7 +28,7 @@ export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicad
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'anyfire-chrome-'));
 	const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars',
 		'--autoplay-policy=no-user-gesture-required', '--enable-webgpu-developer-features', `--window-size=${size.join()}`,
-		gpu === 'integrada' ? `--use-adapter-luid=0,${integrated()}` : '--force_high_performance_gpu', ...(webgpu ? [] : ['--disable-features=WebGPU']), ...flags, 'about:blank'], { stdio: 'ignore' });
+		gpu === 'integrada' ? `--use-adapter-luid=0,${integrated()}` : '--force_high_performance_gpu', ...flags, 'about:blank'], { stdio: 'ignore' });
 	let port = null;
 	for (let i = 0; i < 100 && !port; i++) {
 		await new Promise((ok) => setTimeout(ok, 100));
@@ -52,6 +52,8 @@ export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicad
 	await send('Runtime.enable');
 	await send('Log.enable');
 	await send('Page.enable');
+	// um navegador sem WebGPU não tem navigator.gpu
+	if (!webgpu) await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });` });
 	await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false });
 	const page = {
 		origin, logs, send,

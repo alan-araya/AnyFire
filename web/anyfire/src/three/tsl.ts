@@ -5,35 +5,40 @@ import {
 	CustomBlending, Data3DTexture, DataTexture, DataUtils, ExternalTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
 	type MeshBasicNodeMaterial, type Object3D, type Texture,
 } from 'three/webgpu';
-import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, uniform, viewportDepthTexture, wgslFn } from 'three/tsl';
-import { DRAW, type DrawFunction } from '../generated/draw.js';
+import { cameraProjectionMatrixInverse, Fn, getViewPosition, glslFn, sampler, screenUV, uniform, viewportDepthTexture, wgslFn } from 'three/tsl';
+import { CODE, DRAW, type DrawFunction } from '../generated/draw.js';
 import { AnyFireProfile, LUT_SIZE } from '../core/profile.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Node = any;
 
 const camel = (s: string) => s.replace(/_+(\w)/g, (_, c: string) => c.toUpperCase());
-const made = new Map<string, Node>();
-const native = (code: string, includes: Node[] = []): Node => {
-	let f = made.get(code);
-	if (!f) made.set(code, f = wgslFn(code, includes));
+const made = { wgsl: new Map<string, Node>(), glsl: new Map<string, Node>() };
+function native(language: 'wgsl' | 'glsl', name: string): Node {
+	let f = made[language].get(name);
+	if (!f) {
+		const { [language]: code, calls } = CODE[name]!;
+		if (!code) throw new Error(`AnyFire: ${name} needs WebGPU`);
+		made[language].set(name, f = (language === 'wgsl' ? wgslFn : glslFn)(code, calls.map((n) => native(language, n))));
+	}
 	return f;
-};
+}
 
 /**
  * Calls one of the drawing functions. `values` has its arguments by name, in camelCase: nodes for
- * numbers and vectors, texture nodes for textures.
+ * numbers and vectors, texture nodes for textures. The language is that of the renderer that asks.
  */
 export function draw(name: keyof typeof DRAW, values: Record<string, Node>): Node {
 	const f: DrawFunction = DRAW[name];
-	const args: Node[] = [];
-	for (const a of f.args) {
+	const args: Node[] = f.args.map((a) => {
 		const v = values[camel(a.name)];
 		if (v === undefined) throw new Error(`AnyFire: ${name} needs ${camel(a.name)}`);
-		args.push(v);
-		if (a.sampler) args.push(sampler(v));
-	}
-	return native(f.code, f.includes.map((i) => native(i)))(...args);
+		return v;
+	});
+	return (Fn as Node)((builder: Node) => {
+		if (!builder.renderer.backend.isWebGPUBackend) return native('glsl', f.name)(...args);
+		return native('wgsl', f.name)(...f.args.flatMap((a, i) => (a.sampler ? [args[i], sampler(args[i])] : [args[i]])));
+	})();
 }
 
 /**

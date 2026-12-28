@@ -235,7 +235,7 @@ async function run() {
 	for (let i = 0; i < 30; i++) second.update(1 / 60);
 	renderer.render(scene, camera);
 	await device?.queue.onSubmittedWorkDone();
-	check('outro servidor na mesma cena reacende os fogos', second.all.length > 5 && second.report().volumes + second.report().cards > 0);
+	check('outro servidor na mesma cena reacende os fogos', second.all.length > 5 && second.all.some((f) => f.emission() > 0));
 	second.dispose();
 	check('a GPU não reclamou de nada', errors.length === 0);
 	return { out, errors: [...new Set(errors)].slice(0, 4) };

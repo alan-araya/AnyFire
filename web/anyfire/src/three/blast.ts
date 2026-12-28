@@ -1,17 +1,18 @@
 // What an explosion throws around its fire: sparks, dirt, broken pieces, burning chunks with their
-// tails, dust and the flash. Internal: AnyFireExplosion creates it and tells it the time.
+// tails, dust and the flash. Internal: AnyFireExplosion creates it and tells it the time. Where nothing
+// can be simulated, NoiseFlames creates one too, with nothing but a fireball made of puffs.
 //
 // Each layer is one mesh whose vertex shader works out where every piece is from the age of the
 // blast (the functions come from the Godot addon: anyfire_blast*.gdshaderinc). Nothing is simulated
 // on the CPU, it can start at any moment and it follows slow motion. Every explosion shares the
 // materials: a new one has nothing to compile.
 import {
-	AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, LightingModel, type LightingModelDirectInput, MathUtils, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial,
+	AdditiveBlending, BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LightingModel, type LightingModelDirectInput, MathUtils, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial,
 	NodeMaterial, type Object3D, type Texture, Vector3,
 } from 'three/webgpu';
 import {
 	attribute, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, Fn, If, int, mat4, modelWorldMatrix, normalLocal, positionGeometry, positionView,
-	positionViewDirection, screenSize, select, step, texture, transformNormalToView, uv, varying, vec2, vec3, vec4,
+	positionViewDirection, screenSize, select, step, texture, transformNormalToView, uint, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { AnyFireProfile, T_MAX, toLinear } from '../core/profile.js';
 import type { AnyFireExplosionProps } from '../generated/nodes.js';
@@ -23,13 +24,18 @@ const SPRAY = 3;
 const TAIL = 44;
 /** Seconds (at size 1) until the last piece is gone. */
 export const BLAST_LIFE = 7.6;
+/** The same for the ball of puffs. */
+export const BALL_LIFE = 5.8;
+/** Lumps of that ball. */
+export const MAX_LUMPS = 96;
 const FLASH_ENERGY = 90;
 const FLASH = 3;
+const BALL = 4;
 /** Colour of the bits of dirt and of the broken pieces. */
 const DIRT = [0.13, 0.11, 0.09].map(toLinear) as [number, number, number];
 
 /** How many of each. */
-export interface BlastCounts { sparks: number; dirt: number; pieces: number; chunks: number; dust: number; spray: number; flash: number }
+export interface BlastCounts { sparks: number; dirt: number; pieces: number; chunks: number; dust: number; spray: number; flash: number; ball?: number }
 
 /** How many of each an explosion throws. */
 export function countsOf(e: AnyFireExplosionProps): BlastCounts {
@@ -49,10 +55,11 @@ interface State {
 	shutter: number;
 	dust: Vector3;
 	ambient: Vector3;
+	ballRadius: number;
 	ramp: Texture;
 }
 const IDLE = (): State => ({
-	age: -1, seed: 0, centre: new Vector3(), scale: 1, ground: -1e6, open: 1, wind: new Vector3(), fireAt: new Vector3(), shutter: 0.02, dust: new Vector3(0.25, 0.2, 0.15), ambient: new Vector3(0.05, 0.05, 0.05),
+	age: -1, seed: 0, centre: new Vector3(), scale: 1, ground: -1e6, open: 1, wind: new Vector3(), fireAt: new Vector3(), shutter: 0.02, dust: new Vector3(0.25, 0.2, 0.15), ambient: new Vector3(0.05, 0.05, 0.05), ballRadius: 1,
 	ramp: rampTexture(AnyFireProfile.from('explosion')),
 });
 
@@ -72,7 +79,7 @@ function common(): Kit {
 	return kit = {
 		age: of(-1, (s) => s.age), seed: of(0, (s) => s.seed), centre: of(new Vector3(), (s) => s.centre), scale: of(1, (s) => s.scale), ground: of(-1e6, (s) => s.ground), open: of(1, (s) => s.open),
 		wind: of(new Vector3(), (s) => s.wind), fireAt: of(new Vector3(), (s) => s.fireAt), shutter: of(0.02, (s) => s.shutter), dustColor: of(new Vector3(), (s) => s.dust), ambient: of(new Vector3(), (s) => s.ambient),
-		side: perObject(0, (o) => looks.get(o)?.side ?? 0),
+		ballRadius: of(1, (s) => s.ballRadius), side: perObject(0, (o) => looks.get(o)?.side ?? 0),
 		ramp: perObjectTexture(texture(still.ramp), (o) => looks.get(o)?.state.ramp), tMax: T_MAX,
 		eye: cameraPosition, ahead: world.element(2).xyz.negate(), pixel: (cameraProjectionMatrix as Node).element(1).y.mul((screenSize as Node).y).reciprocal(),
 	};
@@ -105,12 +112,14 @@ function debrisMaterial(): NodeMaterial {
 
 /** Sends the camera the light that comes into each puff from every side. */
 class PuffLight extends LightingModel {
-	constructor(private readonly paint: Node, private readonly inlet: Node, private readonly axisX: Node, private readonly axisY: Node) {
+	/** `far`: only the light of the sun. That of the fire would come from inside the ball. */
+	constructor(private readonly paint: Node, private readonly inlet: Node, private readonly axisX: Node, private readonly axisY: Node, private readonly far: boolean) {
 		super();
 	}
 
-	override direct({ lightDirection, lightColor, reflectedLight }: LightingModelDirectInput): void {
+	override direct({ lightDirection, lightColor, lightNode, reflectedLight }: LightingModelDirectInput): void {
 		const { paint, inlet, axisX, axisY } = this;
+		if (this.far && !(lightNode as Node)?.light?.isDirectionalLight) return;
 		const lit = draw('puffLit', { l: lightDirection, view: positionViewDirection, inlet, cover: paint.a, axisX, axisY });
 		(reflectedLight.directDiffuse as Node).addAssign(paint.rgb.mul(lit).mul(lightColor).div(Math.PI));
 	}
@@ -120,7 +129,8 @@ class PuffMaterial extends NodeMaterial {
 	declare emissiveNode: Node;
 	private readonly model: () => LightingModel;
 
-	constructor(picture: Texture) {
+	/** `ball`: the fireball of puffs, whose lumps are moved and sorted on the CPU. */
+	constructor(picture: Texture, ball = false) {
 		super();
 		Object.assign(this, { side: DoubleSide });
 		premultiplied(this as never);
@@ -128,8 +138,8 @@ class PuffMaterial extends NodeMaterial {
 		const u = common();
 		const corner: Node = (uv() as Node).mul(2).sub(1);
 		const n = number();
-		const what = kind().add(0.5).toUint();
-		const same = { ...u, n, kind: what, lump: vec4(0), sprayPuffs: int(SPRAY), tailPuffs: int(TAIL), smokeColor: vec3(0.05), ballRadius: 1 };
+		const what: Node = ball ? uint(BALL) : kind().add(0.5).toUint();
+		const same = { ...u, n, kind: what, lump: ball ? attribute('lump', 'vec4') : vec4(0), sprayPuffs: int(SPRAY), tailPuffs: int(TAIL), smokeColor: vec3(0.05) };
 		const a = draw('blastPuff', { ...same, part: int(0) }).toVar();
 		const b = draw('blastPuff', { ...same, part: int(1) }).toVar();
 		const flash = kind().sub(FLASH).abs().lessThan(0.5);
@@ -177,7 +187,7 @@ class PuffMaterial extends NodeMaterial {
 		const paint: Node = painted.element(0);
 		this.colorNode = vec4(0, 0, 0, paint.a);
 		this.emissiveNode = painted.element(2).xyz;
-		this.model = () => new PuffLight(paint, painted.element(1).xyz, axisX, axisY);
+		this.model = () => new PuffLight(paint, painted.element(1).xyz, axisX, axisY, ball);
 	}
 
 	override setupLightingModel(): LightingModel {
@@ -186,10 +196,10 @@ class PuffMaterial extends NodeMaterial {
 }
 
 const materials = new Map<string, NodeMaterial>();
-function material(name: 'sparks' | 'debris' | 'puffs', assets: Assets): NodeMaterial {
+function material(name: 'sparks' | 'debris' | 'puffs' | 'ball', assets: Assets): NodeMaterial {
 	let m = materials.get(name);
 	if (!m) {
-		m = name === 'sparks' ? sparkMaterial() : name === 'debris' ? debrisMaterial() : new PuffMaterial(assets.picture('pictures/puffs.webp', false, false));
+		m = name === 'sparks' ? sparkMaterial() : name === 'debris' ? debrisMaterial() : new PuffMaterial(assets.picture('pictures/puffs.webp', false, false), name === 'ball');
 		m.name = `AnyFire ${name}`;
 		materials.set(name, m);
 	}
@@ -272,6 +282,47 @@ function solids(bits: number, rocks: number): BufferGeometry {
 	return g;
 }
 
+// ---- the fireball where nothing is simulated ------------------------------------------------------------------
+
+/** Puffs that roll like the gas of a real one, up through the middle, out at the top and down around it. */
+class Ball {
+	readonly geometry: BufferGeometry;
+	/** Around, along the roll, how deep, place in the stem (0: not in it). */
+	private readonly lumps: [number, number, number, number][];
+
+	constructor(count: number) {
+		this.lumps = Array.from({ length: count }, (_, i) => [i * 2.39996, Math.random() * Math.PI * 2, Math.sqrt(MathUtils.randFloat(0.1, 1)), i % 5 === 0 ? MathUtils.randFloat(0.05, 1) : 0]);
+		this.geometry = quads([count]).clone();
+		const a = new Float32BufferAttribute(new Float32Array(count * 16), 4);
+		a.setUsage(DynamicDrawUsage);
+		this.geometry.setAttribute('lump', a);
+	}
+
+	/** Moves them and sorts them, the far ones first. Gives the radius of the ball. */
+	roll(age: number, ahead: Vector3): number {
+		// radius and height of the simulated one, at size 1 (m)
+		const r = 0.8 + 3.2 * (1 - Math.exp(-age * 3.2)) + 0.35 * age;
+		const high = 0.9 + 9.5 * (1 - Math.exp(-age * 0.42));
+		const ring = r * (0.2 + 0.2 * MathUtils.smoothstep(age, 0.2, 1.2));
+		const turn = 2.4 * (1 - Math.exp(-age * 0.8));
+		const stem = MathUtils.smoothstep(age, 0.3, 1.2);
+		const at = this.lumps.map(([around, along, deep, up], i) => {
+			const [cx, cz] = [Math.cos(around), Math.sin(around)];
+			let out = ring + r * 0.42 * deep * Math.cos(along - turn);
+			let y = high + r * 0.42 * deep * Math.sin(along - turn);
+			if (up > 0) {
+				out = MathUtils.lerp(out, r * 0.14 * deep, stem);
+				y = MathUtils.lerp(y, (high - r * 0.2) * up ** (1 / (0.7 + age * 0.35)), stem);
+			}
+			return { x: cx * out, y, z: cz * out, i, depth: cx * out * ahead.x + y * ahead.y + cz * out * ahead.z };
+		}).sort((a, b) => b.depth - a.depth);
+		const a = this.geometry.getAttribute('lump');
+		at.forEach((l, n) => { for (let c = 0; c < 4; c++) a.setXYZW(n * 4 + c, l.x, l.y, l.z, l.i); });
+		a.needsUpdate = true;
+		return r;
+	}
+}
+
 // ---- one blast --------------------------------------------------------------------------------------------
 
 export class Blast {
@@ -282,6 +333,7 @@ export class Blast {
 	/** @internal */
 	readonly parts: Mesh[] = [];
 	private readonly flash: number;
+	private readonly ball: Ball | null = null;
 
 	constructor(n: BlastCounts, profile: AnyFireProfile, dust: Vector3, assets: Assets, parent: Object3D) {
 		this.flash = n.flash;
@@ -303,6 +355,7 @@ export class Blast {
 		if (n.sparks > 0) for (const side of [-1, 1]) add(quads([n.sparks]), material('sparks', assets), side);
 		const puffs = [n.dust, n.spray * SPRAY, n.chunks * TAIL, n.flash > 0 ? 1 : 0];
 		if (Math.max(...puffs) > 0) for (const side of [-1, 1]) add(quads(puffs), material('puffs', assets), side);
+		if (n.ball) add((this.ball = new Ball(n.ball)).geometry, material('ball', assets), 0);
 		this.light.color.setRGB(1, 0.71, 0.393);
 		this.light.decay = 1.2;
 		this.light.size = 0.5;
@@ -336,6 +389,7 @@ export class Blast {
 		s.shutter = 0.021 * k * MathUtils.clamp(pace, 0.02, 1);
 		const e = on ? FLASH_ENERGY * this.flash * s.scale * Math.exp(-s.age / 0.055) : 0;
 		this.light.energy = e > 0.4 ? e : 0;
+		if (on && this.ball) s.ballRadius = this.ball.roll(s.age, ahead);
 		for (const p of this.parts) {
 			p.visible = on;
 			// where it stands decides its turn: before the fire, or after it
@@ -351,6 +405,7 @@ export class Blast {
 	dispose(): void {
 		for (const p of this.parts) p.removeFromParent();
 		this.parts.length = 0;
+		this.ball?.geometry.dispose();
 	}
 }
 

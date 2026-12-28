@@ -4,9 +4,11 @@ import { ANY_FIRE_DEFAULTS, type AnyFireProps } from '../generated/nodes.js';
 import { AnyFireProfile, T_MAX, type ProfileSource } from '../core/profile.js';
 import { PROFILES, type ProfileName } from '../generated/profiles.js';
 import { MAX_COLLIDERS } from '../core/volume.js';
+import type { BurnSpots } from '../core/burn-spots.js';
 import type { Int3 } from '../core/gpu.js';
 import type { SparkRange } from '../core/sparks.js';
 import { type Batch, CardPicture } from './cards.js';
+import { NoiseFlames } from './flames.js';
 import { FireLight } from './lights.js';
 import { FireSound, fromDb } from './sounds.js';
 import { type Joined, register, visible } from './registry.js';
@@ -44,6 +46,9 @@ export interface BurnField {
 	sparkExtents(): Vector3;
 	sparkStrength(): number;
 	nearestFlame(point: Vector3, out: Vector3): Vector3;
+	/** The flames without WebGPU, and the frame their positions are in. */
+	spots(): BurnSpots | null;
+	spotsFrame(out: Transform): Transform;
 }
 
 export interface AnyFireEvents extends Object3DEventMap {
@@ -156,6 +161,9 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private readonly _picture = new CardPicture();
 	private _batch: Batch | null = null;
 	private readonly _cardData = new Float32Array(CARD.floats);
+
+	/** Stands in for both without WebGPU. */
+	private _flames: NoiseFlames | null = null;
 
 	// sound
 	/** @internal */
@@ -339,6 +347,8 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		this._releaseVolume();
 		this._releaseCard();
 		this._hide();
+		this._flames?.dispose();
+		this._flames = null;
 		if (this._server) this._dropSparks(this._server);
 		this._server?._part(this);
 		this._server = null;
@@ -420,6 +430,12 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			return;
 		}
 
+		if (server.fallback) {
+			this._showFlames(server, steps * dt, delta);
+			if (steps > 0) this._lastPos.copy(pos);
+			return;
+		}
+
 		// ---- which representation
 		let awake = true;
 		if (p.duration <= 0 && !this._field) awake = this.viewDistance() < this.sleepDistance && (this._age < 0.5 || this._onScreen(server));
@@ -447,6 +463,22 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 				this._finish();
 			}
 		}
+	}
+
+	/** No WebGPU here: flames drawn from noise instead of simulated. */
+	private _showFlames(server: AnyFireServer, dt: number, delta: number): void {
+		const flames = this._flames ??= new NoiseFlames(server.root);
+		if (this._profile.shape === 'jet') this._reachJet(server, dt);
+		const alive = flames.follow(this, server, { age: this._age, strength: this._strength, jet: this._jet, past: this._drift, delta, seed: this._seed, place: this._place });
+		this._emission = flames.emission;
+		const t = this._target(0);
+		t.at.copy(flames.centre);
+		t.energy = this._emission;
+		this._targets.length = 1;
+		this._updateParts(delta);
+		this._updateSound(delta);
+		if (dt > 0) this._stepSparks(server, dt);
+		if (!alive) this._finish();
 	}
 
 	private _finish(): void {
@@ -1093,6 +1125,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			this._server?.lights.release(l);
 		}
 		this._picture.visible = false;
+		this._flames?.hide();
 		this._loudness = 0;
 		this._sound.volume = 0;
 		this._server?.sounds.silence(this._sound);

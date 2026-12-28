@@ -1,7 +1,7 @@
 // Refaz tudo o que o pacote do three.js tira do addon do Godot:
 //   src/generated/kernels.ts    os kernels de cálculo em WGSL, com as ligações
 //   src/generated/layout.ts     onde fica cada campo nos blocos de parâmetros
-//   src/generated/draw.ts       as funções de desenho, em WGSL
+//   src/generated/draw.ts       as funções de desenho, em WGSL e em GLSL ES (para o WebGL 2)
 //   src/generated/profiles.ts   os perfis, com o tipo e a explicação de cada campo
 //   src/generated/nodes.ts      as propriedades de cada nó, com os valores padrão
 //   src/generated/prefabs.ts    os prefabs
@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ENGINE, GENERATED, GODOT, KERNELS, PACKAGE, SHADERS, SHARED, WEB } from './paths.mjs';
 import { parseFile } from './glsl.mjs';
+import * as essl from './essl.mjs';
 import { functions, kernel } from './wgsl.mjs';
 
 const checking = process.argv.includes('--check');
@@ -106,8 +107,8 @@ ${show('SPARKS', 'Params of sparks.glsl: the sparks of one fire.', layout(block(
 const defines = { TAU: '6.283185307179586', PI: '3.141592653589793', CURRENT_RENDERER: 2, RENDERER_COMPATIBILITY: 0, RENDERER_MOBILE: 1, RENDERER_FORWARD_PLUS: 2 };
 const find = (name) => path.join(SHADERS, path.basename(name));
 const DRAW = [
-	{ file: 'anyfire_volume_march.gdshaderinc', prefix: 'volume_', entries: ['march'], freeze: { share_quad: true } },
-	{ file: 'anyfire_card_flame.gdshaderinc', prefix: 'card_', entries: ['card_point', 'card_flame'] },
+	{ file: 'anyfire_volume_march.gdshaderinc', prefix: 'volume_', entries: ['march'], freeze: { share_quad: true }, webgpu: true },
+	{ file: 'anyfire_card_flame.gdshaderinc', prefix: 'card_', entries: ['card_point', 'card_flame'], webgpu: true },
 	{ file: 'anyfire_spark_motion.gdshaderinc', prefix: 'spark_', entries: ['spark_corner', 'spark_shape'] },
 	{ file: 'anyfire_ember_glow.gdshaderinc', prefix: 'ember_', entries: ['ember_glow'] },
 	{ file: 'anyfire_char.gdshaderinc', prefix: 'char_', entries: ['char_hole', 'char_look'] },
@@ -117,13 +118,26 @@ const DRAW = [
 	{ file: 'anyfire_blast_puffs.gdshaderinc', prefix: 'puff_', entries: ['puff_paint', 'puff_lit'] },
 	{ file: 'anyfire_scorch.gdshaderinc', prefix: 'scorch_', entries: ['scorch_look'] },
 	{ file: 'anyfire_shockwave.gdshaderinc', prefix: 'shock_', entries: ['shock_look'] },
+	{ file: 'anyfire_noise_flame.gdshaderinc', prefix: 'noise_', entries: ['noise_flame_corner', 'noise_flame'] },
 ];
 const draw = [];
+const code = {};
+/** Guarda uma função; duas com o mesmo nome e contas diferentes se atropelariam num programa. */
+function keep(all, language) {
+	for (const [name, f] of Object.entries(all)) {
+		const now = (code[name] ??= { calls: f.calls });
+		if (now[language] !== undefined && now[language] !== f.code) throw new Error(`duas funções ${name} diferentes`);
+		now[language] = f.code;
+	}
+}
 for (const d of DRAW) {
 	const prog = parseFile(path.join(SHADERS, d.file), { defines, find });
 	for (const e of d.entries) {
-		const f = functions(prog, e, { prefix: e.startsWith(d.prefix) ? '' : d.prefix, freeze: d.freeze });
-		draw.push(`\t${camel(f.name)}: {\n\t\targs: ${JSON.stringify(f.args)},\n\t\treturns: '${f.returns}',\n\t\tcode: ${quote(f.code)},\n\t\tincludes: [${f.includes.map(quote).join(', ')}],\n\t},`);
+		const f = functions(prog, e, d);
+		keep(f.code, 'wgsl');
+		// (o que só existe com simulação não precisa de GLSL)
+		if (!d.webgpu) keep(essl.functions(prog, e, d), 'glsl');
+		draw.push(`\t${camel(f.name)}: { name: '${f.name}', returns: '${f.returns}', args: ${JSON.stringify(f.args)} },`);
 	}
 }
 files['draw.ts'] = `${HEAD('godot/addons/anyfire/shaders/*.gdshaderinc')}
@@ -132,21 +146,33 @@ export interface DrawArg {
 	type: string;
 	/** Comes from a uniform of the Godot shader. */
 	uniform?: boolean;
-	/** Texture read through a filter: its sampler comes right after it. */
+	/** Texture read through a filter: in WGSL its sampler comes right after it. */
 	sampler?: boolean;
 }
 
 export interface DrawFunction {
-	args: DrawArg[];
+	/** Its entry in CODE. */
+	name: string;
 	returns: string;
-	code: string;
-	/** The functions it calls. */
-	includes: string[];
+	args: DrawArg[];
 }
 
+export interface Code {
+	wgsl: string;
+	/** The same in GLSL ES 3.00 (WebGL 2): missing where it only makes sense with a simulation. */
+	glsl?: string;
+	/** The other functions it calls. */
+	calls: string[];
+}
+
+/** What the materials call. */
 export const DRAW = {
 ${draw.join('\n')}
 } satisfies Record<string, DrawFunction>;
+
+export const CODE: Record<string, Code> = {
+${Object.entries(code).map(([n, c]) => `\t${n}: {\n\t\tcalls: ${JSON.stringify(c.calls)},\n\t\twgsl: ${quote(c.wgsl)},\n${c.glsl ? `\t\tglsl: ${quote(c.glsl)},\n` : ''}\t},`).join('\n')}
+};
 `;
 
 // ---------------------------------------------------------------- 5. perfis, nós e prefabs

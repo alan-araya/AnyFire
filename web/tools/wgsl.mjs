@@ -3,7 +3,7 @@
 //   functions(prog, entry, opc)   uma função de desenho e as que ela chama; cada uniform vira parâmetro,
 //                                 porque o wgslFn do three.js não enxerga variáveis de fora da função.
 //                                 `freeze` troca um uniform por um valor fixo.
-import { TYPES, reach } from './glsl.mjs';
+import { calls, named, TYPES, reach } from './glsl.mjs';
 
 const RESERVED = new Set(`NULL Self abstract active alignas alignof as asm async attribute auto await become cast catch class
 coherent common compile concept const_cast consteval constexpr crate debugger decltype delete demote do enum explicit export
@@ -202,7 +202,7 @@ class Emitter {
 				a.push(rn(x.name));
 				if (x.sampler) a.push(`${rn(x.name)}_s`);
 			}
-			return { c: `${rn(this.prefix + f)}(${a.join(', ')})`, t: u.ret };
+			return { c: `${rn(named(this.prefix, f))}(${a.join(', ')})`, t: u.ret };
 		}
 		// funções da linguagem
 		const a = n.args.map((x) => this.ex(x));
@@ -340,7 +340,7 @@ class Emitter {
 		const copies = f.params.filter((q) => q.dir === 'in' && written.has(q.name)).map((q) => `\n\tvar ${rn(q.name)} = ${rn(q.name)}_in;`).join('');
 		const body = this.st(f.body, '').slice(1);
 		this.scopes.pop();
-		return { params, names: f.params.map(name), code: `fn ${rn(this.prefix + f.name)}(${params.join(', ')})${f.ret === 'void' ? '' : ` -> ${wt(f.ret)}`} {${copies}${body}` };
+		return { params, names: f.params.map(name), code: `fn ${rn(named(this.prefix, f.name))}(${params.join(', ')})${f.ret === 'void' ? '' : ` -> ${wt(f.ret)}`} {${copies}${body}` };
 	}
 
 	global(g) {
@@ -394,19 +394,17 @@ export function kernel(prog) {
 	return new Emitter(prog, reach(prog, ['main'])).module();
 }
 
-/** Uma função de desenho: { code, includes, args }. `args`: o que ela recebe, na ordem, com o tipo do GLSL. */
+/**
+ * Uma função de desenho. `args`: o que ela recebe, na ordem, com o tipo do GLSL. `code`: ela e as que
+ * chama, { nome: { code, calls } }.
+ */
 export function functions(prog, entry, { prefix = '', freeze = {} } = {}) {
 	const live = reach(prog, [entry]);
 	if (live.some((f) => prog.globals.some((g) => g.space !== 'const' && f.uses.has(g.name)))) throw new Error(entry + ': variável global numa função de desenho');
 	const e = new Emitter(prog, live, { prefix, freeze, inline: true });
-	const includes = [];
-	let main = null;
-	for (const f of live) {
-		const w = e.func(f);
-		if (f.name === entry) main = { f, w };
-		else includes.push(w.code);
-	}
-	const args = main.f.params.map((q) => ({ name: q.name, type: q.type }));
-	for (const u of e.passed(main.f)) args.push({ name: u.name, type: u.type, uniform: true, ...(u.sampler ? { sampler: true } : {}) });
-	return { name: prefix + entry, code: main.w.code, includes, args, returns: main.f.ret };
+	const code = Object.fromEntries(live.map((f) => [named(prefix, f.name), { code: e.func(f).code, calls: calls(f, e.funcs).map((n) => named(prefix, n)) }]));
+	const main = live.find((f) => f.name === entry);
+	const args = main.params.map((q) => ({ name: q.name, type: q.type }));
+	for (const u of e.passed(main)) args.push({ name: u.name, type: u.type, uniform: true, ...(u.sampler ? { sampler: true } : {}) });
+	return { name: named(prefix, entry), code, args, returns: main.ret };
 }

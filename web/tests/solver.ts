@@ -2,8 +2,10 @@
 import { type BurnGrid, BurnSim } from '../anyfire/src/core/burn.js';
 import { CardSim } from '../anyfire/src/core/cards.js';
 import { Gpu } from '../anyfire/src/core/gpu.js';
+import { SparkPool } from '../anyfire/src/core/sparks.js';
+import { CpuSparks } from '../anyfire/src/core/sparks-cpu.js';
 import { Volume } from '../anyfire/src/core/volume.js';
-import { BURN, VOLUME } from '../anyfire/src/generated/layout.js';
+import { BURN, SPARKS, VOLUME } from '../anyfire/src/generated/layout.js';
 
 interface Info { case: string; steps: number; early: number; cells: number[]; param_bytes: number; iterations: number; card: boolean; layer?: number; gpu_ms: number;
 	burn?: { cells: number[]; frames: number[]; fire_from: number } }
@@ -159,4 +161,48 @@ async function chaos(name: string) {
 }
 
 declare const __CASES__: string;
-Object.assign(window, { run, chaos, gpuName: () => ready.then((r) => r.name) });
+/** As mesmas faíscas pela GPU e pela CPU (o modo sem WebGPU), por `seconds`: a maior distância entre as duas, em metros. */
+async function sparks(gpu: Gpu, seconds: number) {
+	const [pool, cpu] = [new SparkPool(gpu), new CpuSparks()];
+	const count = 200;
+	const [a, b] = [pool.take(count)!, cpu.take(count)!];
+	const S = SPARKS;
+	const p = new Float32Array(S.floats);
+	const dt = 1 / 60;
+	const life = 1.4;
+	let phase = 0;
+	let cycle = 77;
+	for (let i = 0; i < seconds * 60; i++) {
+		const was = phase;
+		phase += dt / life;
+		if (phase >= 1) { phase %= 1; cycle++; }
+		p.set([dt, i * dt, was, phase, count, 0, cycle, 0, 0.8, i % 2, 0.1, life, 1.3, i > 60 ? 2 : 0.2, 0.7, 0.3, 0.2, 0.05, 0.15, 0, 0.4, 1.1, -0.2, 0.02, 0.6, 0, -0.3, 0.2], 0);
+		p.set([1, 0, 0, 2, 0, 1, 0, 0.5, 0, 0, 1, -1], S.frameX);
+		for (let k = 0; k < 8; k++) p.set([k, k * 0.5, k * 0.1, 0], S.colors + k * 4);
+		pool.run(a, p, null);
+		cpu.run(b, p);
+		gpu.submit();
+	}
+	const [w, h] = [pool.picture.width, 1];
+	const buffer = gpu.device.createBuffer({ size: w * 16 * h, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+	gpu.commands().copyTextureToBuffer({ texture: pool.picture }, { buffer, bytesPerRow: w * 16 }, [w, h]);
+	gpu.submit();
+	await buffer.mapAsync(GPUMapMode.READ);
+	const seen = new Float32Array(buffer.getMappedRange().slice(0));
+	buffer.destroy();
+	let worst = 0;
+	let alive = 0;
+	let other = 0;
+	for (let i = 0; i < count; i++) {
+		const [q, r] = [seen.subarray(i * 16, i * 16 + 12), cpu.picture.subarray(i * 16, i * 16 + 12)];
+		if (q[3]! > 0 !== r[3]! > 0) { other++; continue; }
+		if (q[3]! <= 0) continue;
+		alive++;
+		for (let k = 0; k < 11; k++) worst = Math.max(worst, Math.abs(q[k]! - r[k]!));
+	}
+	pool.dispose();
+	return { alive, other, worst };
+}
+
+Object.assign(window, {
+	async sparks(seconds: number) { return sparks((await ready).gpu, seconds); }, run, chaos, gpuName: () => ready.then((r) => r.name) });

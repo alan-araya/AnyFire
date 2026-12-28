@@ -1,7 +1,8 @@
-import { type Box3, MathUtils, Matrix4, type Mesh, Object3D, type Object3DEventMap, Vector3 } from 'three';
+import { type Box3, Data3DTexture, LinearFilter, MathUtils, Matrix4, type Mesh, Object3D, type Object3DEventMap, Vector3 } from 'three';
 import { BURN } from '../generated/layout.js';
 import { ANY_FIRE_BURNABLE_DEFAULTS, type AnyFireBurnableProps } from '../generated/nodes.js';
 import { BurnGrid, type BurnReport, BurnSim, MAX_REQUESTS } from '../core/burn.js';
+import { BurnSpots } from '../core/burn-spots.js';
 import type { Int3 } from '../core/gpu.js';
 import { AnyFireProfile } from '../core/profile.js';
 import { AnyFire, type BurnField } from './any-fire.js';
@@ -85,6 +86,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 	private readonly later: (() => void)[] = [];
 	private readonly last = new Transform();
 	private sim: BurnSim | null = null;
+	/** Stands in for it without WebGPU, with a picture of its own. */
+	private burnt: { spots: BurnSpots; picture: Data3DTexture } | null = null;
 	private active = false;
 	private lit = false;
 	private ticks = 0;
@@ -129,6 +132,10 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		this.rest();
 		this.fire?.extinguish();
 		this.sim?.clear();
+		if (this.burnt) {
+			this.burnt.spots.clear();
+			this.burnt.picture.needsUpdate = true;
+		}
 		if (this.burningAtStart) this.igniteAll(0.6);
 	}
 
@@ -273,6 +280,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		this.state.field = noField;
 		this.sim?.dispose();
 		this.sim = null;
+		this.burnt?.picture.dispose();
+		this.burnt = null;
 	}
 
 	/**
@@ -360,9 +369,33 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		return this.worldSize(new Vector3()).multiplyScalar(0.3);
 	}
 
-	/** @internal The simulated field does without it: there the gas is what touches other objects. */
-	nearestFlame(_point: Vector3, out: Vector3): Vector3 {
+	/** @internal Of the spots in flames, the closest one. The simulated field does without it: there the gas is what touches other objects. */
+	nearestFlame(point: Vector3, out: Vector3): Vector3 {
+		const spots = this.spots();
+		if (spots) {
+			const from = list(this.spotsFrame(frame).back(v.copy(point).sub(frame.o), w));
+			let best: Int3 | null = null;
+			let far = Infinity;
+			spots.at.forEach((a, i) => {
+				const d = (a[0] - from[0]) ** 2 + (a[1] - from[1]) ** 2 + (a[2] - from[2]) ** 2;
+				if (spots.flame[i]! > 0.3 && d < far) { best = a; far = d; }
+			});
+			if (best) return frame.point(v.set(...(best as Int3)), out);
+		}
 		return out.copy(this.sparkFrame(frame).o);
+	}
+
+	/** @internal */
+	spots(): BurnSpots | null {
+		return this.burnt?.spots ?? null;
+	}
+
+	/** @internal */
+	spotsFrame(out: Transform): Transform {
+		const at = this.where();
+		out.rotationOf(at.toMatrix(m4));
+		at.point(w.set(...this._grid!.min), out.o);
+		return out;
 	}
 
 	// ---- simulation ------------------------------------------------------------------------------------------
@@ -384,10 +417,20 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		if (this.active) return;
 		this.active = true;
 		this.calm = 0;
-		const gpu = this._server?.gpu;
-		if (this.sim || !gpu || !this._grid) return;
-		this.sim = new BurnSim(gpu, this._grid);
-		this.state.field = wrapTexture(this.sim.field);
+		const server = this._server;
+		if (this.sim || this.burnt || !server || !this._grid) return;
+		if (server.fallback) {
+			const spots = new BurnSpots(this._grid.surface, this._grid.cells, list(this.worldSize(new Vector3())));
+			const picture = new Data3DTexture(spots.picture as never, ...spots.res);
+			picture.minFilter = picture.magFilter = LinearFilter;
+			picture.needsUpdate = true;
+			this.burnt = { spots, picture };
+			this.state.field = picture;
+		} else {
+			if (!server.gpu) return;
+			this.sim = new BurnSim(server.gpu, this._grid);
+			this.state.field = wrapTexture(this.sim.field);
+		}
 		this.worldSize(this.state.size);
 		this.state.on = true;
 	}
@@ -434,7 +477,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 	 * heat around it. (Measured in Godot against the 3D fires: same reach, same time to catch.)
 	 */
 	private touchCard(f: AnyFire, box: Box3): void {
-		if (f.representation() === 'asleep') return;
+		const drawn = this._server!.fallback;
+		if (f.representation() === 'asleep' && !drawn) return;
 		const jet = f.profile.shape === 'jet';
 		const from = f.heatEnd(new Vector3());
 		const to = f.heatCentre(new Vector3());
@@ -442,7 +486,7 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		if (!jet) {
 			const rise = new Vector3().subVectors(to, f.rootOfFlame());
 			f.nearestFlame(box.getCenter(v).clone(), from);
-			to.copy(from).add(rise);
+			to.copy(from).addScaledVector(rise, drawn ? 1.5 : 1);
 			relative.invert(this.where());
 			to.lerpVectors(from, to, this._grid!.stops(list(relative.point(from, v)), list(relative.point(to, w))));
 			// (a wide fire gives off more, but what is next to it feels the same flame)
@@ -482,7 +526,7 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 			this.look = 8 + Math.floor(this._seed * 4);
 			this.findContacts(server);
 		}
-		if (!this.active || !this.sim) return;
+		if (!this.active || !(this.sim || this.burnt)) return;
 		this.state.clock = time;
 		if (this.fire) {
 			this.foot(this.fire.position);
@@ -493,8 +537,19 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		if (this.ticks < 2) return;
 		const span = dt * this.ticks;
 		this.ticks = 0;
-		this.step(span, time);
+		if (this.burnt) this.smoulder(span);
+		else this.step(span, time);
 		this.settle(span);
+	}
+
+	/** The same without WebGPU. */
+	private smoulder(span: number): void {
+		const { spots, picture } = this.burnt!;
+		const at = this.spotsFrame(new Transform());
+		for (const r of this._requests.splice(0)) spots.touch(list(at.back(v.copy(r.at).sub(at.o), v)), r.radius, r.power, list(at.back(r.way, w)));
+		if (!spots.step(span, list(at.back(UP, v)), this.spreadSpeed, this.climb, this.burnTime, this.emberTime)) return;
+		picture.needsUpdate = true;
+		this.report({ burning: spots.burning, consumed: spots.consumed, centre: spots.burning > 0 ? spots.centre : null });
 	}
 
 	private step(span: number, time: number): void {

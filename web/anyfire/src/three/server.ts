@@ -2,14 +2,15 @@ import { type AudioListener, Box3, type Camera, DirectionalLight, Frustum, Group
 import { calibrate } from '../core/calibrate.js';
 import { Gpu, type Int3 } from '../core/gpu.js';
 import { AnyFireProfile, type ProfileSource, toLinear } from '../core/profile.js';
-import { SparkPool } from '../core/sparks.js';
+import { SparkPool, type Sparks } from '../core/sparks.js';
+import { CpuSparks } from '../core/sparks-cpu.js';
 import { Volume } from '../core/volume.js';
 import type { Color3 } from '../generated/profiles.js';
 import { AnyFire, cellsFor } from './any-fire.js';
 import { Assets } from './assets.js';
 import type { AnyFireBurnable } from './burnable.js';
 import { ANY_FIRE_EXPLOSION_DEFAULTS } from '../generated/nodes.js';
-import { Blast, countsOf } from './blast.js';
+import { Blast, countsOf, MAX_LUMPS } from './blast.js';
 import { buildPrefab, type Prefab, type PrefabName } from './build.js';
 import { Cards } from './cards.js';
 import type { AnyFireCollider } from './collider.js';
@@ -103,8 +104,12 @@ export class AnyFireServer {
 	maxCells = 9_000_000;
 	/** Global wind (m/s), added to the AnyFireWind nodes. */
 	readonly wind = new Vector3();
-	/** True without WebGPU: flames drawn from noise, and objects that burn on the CPU. */
-	readonly fallback: boolean = false;
+	/**
+	 * True without WebGPU (WebGL 2): flames are drawn from noise instead of simulated, without smoke, and
+	 * objects burn on the CPU. Everything else is the same. Known once `ready`.
+	 */
+	get fallback(): boolean { return this.drawn; }
+	private drawn = false;
 	/** Freezes every simulation. */
 	paused = false;
 	/** Simulated seconds per real second (slow motion below 1). */
@@ -137,7 +142,7 @@ export class AnyFireServer {
 	/** @internal */ viewStep = 1;
 	/** @internal */ gpu: Gpu | null = null;
 	/** @internal */ cards: Cards | null = null;
-	/** @internal */ sparks: SparkPool | null = null;
+	/** @internal */ sparks: Sparks | null = null;
 	private sparkView: SparkView | null = null;
 	/** @internal */ readonly sun = { direction: new Vector3(0, 1, 0), light: new Vector3() };
 	/** @internal */ readonly ambient = new Vector3(0.02, 0.02, 0.025);
@@ -225,7 +230,15 @@ export class AnyFireServer {
 		this.lights.plainDepth = !logarithmicDepthBuffer && !reversedDepthBuffer;
 		const backend = this.renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: GPUDevice };
 		const { quality = 'auto' } = this.options;
-		if (!backend.isWebGPUBackend || !backend.device) throw new Error('AnyFire: this renderer has no WebGPU');
+		if (!backend.isWebGPUBackend || !backend.device) {
+			this.drawn = true;
+			this.quality = quality === 'auto' ? 'medium' : quality;
+			this.lights.samples = SHADOW_SAMPLES[this.quality];
+			if (this.camera) this.sounds.open(this.camera);
+			const sparks = this.sparks = new CpuSparks();
+			this.sparkView = new SparkView(sparks, this.root);
+			return;
+		}
 		const gpu = new Gpu(backend.device);
 		if (quality === 'auto') {
 			this.speed = await calibrate(gpu);
@@ -240,8 +253,8 @@ export class AnyFireServer {
 		this.viewStep = VIEW_STEP[this.quality];
 		this.lights.samples = SHADOW_SAMPLES[this.quality];
 		this.cards = new Cards(gpu, CARD_SIZE[this.quality], this.root);
-		this.sparks = new SparkPool(gpu);
-		this.sparkView = new SparkView(this.sparks, this.root);
+		const sparks = this.sparks = new SparkPool(gpu);
+		this.sparkView = new SparkView(sparks, this.root);
 	}
 
 	/** @internal */
@@ -282,10 +295,12 @@ export class AnyFireServer {
 		await this.ready;
 		const p = AnyFireProfile.from(profile);
 		p.lut();
-		const { cells } = cellsFor(p, size, this.quality);
 		const made: VolumeView[] = [];
-		for (let i = 0; i < count; i++) made.push(this._acquire(cells, true)!);
-		for (const view of made) this._release(view);
+		if (!this.fallback) {
+			const { cells } = cellsFor(p, size, this.quality);
+			for (let i = 0; i < count; i++) made.push(this._acquire(cells, true)!);
+			for (const view of made) this._release(view);
+		}
 		const blast = p.shape === 'blast';
 		// (the flash and two fires on the ground)
 		this.spare[0] = Math.max(this.spare[0], p.lightCount * count + (blast ? 3 : 0));
@@ -298,7 +313,7 @@ export class AnyFireServer {
 			list.push(mesh);
 		}
 		if (blast) {
-			const parts = new Blast(countsOf(ANY_FIRE_EXPLOSION_DEFAULTS), p, new Vector3(), this.assets, this.root);
+			const parts = new Blast({ ...countsOf(ANY_FIRE_EXPLOSION_DEFAULTS), ball: this.fallback ? MAX_LUMPS : 0 }, p, new Vector3(), this.assets, this.root);
 			const marks = [new Scorch(this.assets, rampTexture(p)), new Shockwave()];
 			this.root.add(...marks);
 			list.push(...parts.parts, ...marks);
@@ -354,8 +369,8 @@ export class AnyFireServer {
 		const began = performance.now();
 		if (delta === undefined) delta = this.last < 0 ? DT : (began - this.last) / 1000;
 		this.last = began;
-		const { gpu, cards } = this;
-		if (!gpu?.alive || !cards || this.disposed) return;
+		const { gpu, cards, sparkView, fallback } = this;
+		if (!sparkView || this.disposed || !(fallback || (gpu?.alive && cards))) return;
 		// a screen at 60 Hz does not tick exactly 60 times a second: without this, now and then a frame
 		// would get no step and the next one two
 		if (Math.abs(delta - DT) < 0.0012) delta = DT;
@@ -371,8 +386,9 @@ export class AnyFireServer {
 		if (this.paused) return;
 
 		this.acc += Math.min(delta, 0.1) * this.timeScale;
-		// a GPU that cannot keep up slows the fire down instead of piling steps up
-		const steps = Math.min(Math.floor(this.acc / DT + 1e-9), 2);
+		// a GPU that cannot keep up slows the fire down instead of piling steps up (where nothing is
+		// simulated a step costs next to nothing: there the fire always keeps up with the clock)
+		const steps = Math.min(Math.floor(this.acc / DT + 1e-9), fallback ? 6 : 2);
 		this.acc = Math.min(this.acc - steps * DT, DT * 2);
 		this.lodClock -= delta;
 		if (this.lodClock <= 0) {
@@ -392,9 +408,9 @@ export class AnyFireServer {
 		this.movePieces(pace);
 		for (const b of [...this.objects]) b._burn(this, steps, DT, this.time);
 		for (const f of [...this.fires]) f._advance(this, steps, DT, pace);
-		cards.flush(steps, this.sweeps + 2, this.camera);
-		gpu.submit();
-		this.sparkView!.update(this.frames < 5);
+		cards?.flush(steps, this.sweeps + 2, this.camera);
+		gpu?.submit();
+		sparkView.update(this.frames < 5);
 		this.time += steps * DT;
 
 		const wanted: FireLight[] = [];

@@ -1,15 +1,19 @@
 // All the sparks of the scene, in one draw call.
-import { AdditiveBlending, DoubleSide, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, type Object3D, PlaneGeometry } from 'three/webgpu';
+import { AdditiveBlending, DataTexture, DoubleSide, FloatType, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, type Object3D, PlaneGeometry, RGBAFormat } from 'three/webgpu';
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, instanceIndex, ivec2, positionGeometry, screenSize, select, texture, textureLoad, uv, varying, vec4 } from 'three/tsl';
 import { SPARKS_PER_ROW, type SparkPool } from '../core/sparks.js';
+import { CpuSparks } from '../core/sparks-cpu.js';
 import { draw, wrapTexture, type Node } from './tsl.js';
 
 export class SparkView {
-	readonly pool: SparkPool;
+	readonly pool: SparkPool | CpuSparks;
+	/** The picture of the ones that the CPU moves. */
+	private readonly sent: DataTexture | null = null;
 	readonly mesh: Mesh<InstancedBufferGeometry, MeshBasicNodeMaterial>;
 
-	constructor(pool: SparkPool, parent: Object3D) {
+	constructor(pool: SparkPool | CpuSparks, parent: Object3D) {
 		this.pool = pool;
+		if (pool instanceof CpuSparks) this.sent = new DataTexture(pool.picture as never, SPARKS_PER_ROW * 4, pool.rows, RGBAFormat, FloatType);
 		const plane = new PlaneGeometry(1, 1);
 		const g = new InstancedBufferGeometry();
 		g.index = plane.index;
@@ -18,7 +22,7 @@ export class SparkView {
 		g.instanceCount = 0;
 		const material = new MeshBasicNodeMaterial({ side: DoubleSide, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
 		material.name = 'AnyFire sparks';
-		const picture: Node = texture(wrapTexture(pool.picture));
+		const picture: Node = texture(this.sent ?? wrapTexture((pool as SparkPool).picture));
 		const i: Node = (instanceIndex as Node).toInt();
 		const at = (k: number): Node => (textureLoad as Node)(picture, ivec2(i.mod(SPARKS_PER_ROW).mul(4).add(k), i.div(SPARKS_PER_ROW)));
 		const place = at(0).toVar();
@@ -43,11 +47,15 @@ export class SparkView {
 	update(warm: boolean): void {
 		this.mesh.geometry.instanceCount = Math.max(this.pool.top, warm ? 1 : 0);
 		this.mesh.visible = this.pool.top > 0 || warm;
+		if (!(this.pool instanceof CpuSparks) || !this.pool.moved) return;
+		this.pool.moved = false;
+		this.sent!.needsUpdate = true;
 	}
 
 	dispose(): void {
 		this.mesh.removeFromParent();
 		this.mesh.geometry.dispose();
 		this.mesh.material.dispose();
+		this.sent?.dispose();
 	}
 }
