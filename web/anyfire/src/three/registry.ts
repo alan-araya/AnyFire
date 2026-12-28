@@ -49,8 +49,9 @@ export function visible(node: Object3D): boolean {
 }
 
 /**
- * Takes an object out of the scene for good. three.js keeps what it prepared to draw a mesh until the
- * mesh says goodbye: without that, every explosion would leave a little more behind.
+ * Takes an object out of the scene for good: a torch that burned out, a crate that is gone. three.js keeps
+ * what it prepared to draw a mesh until the mesh says goodbye, and a long game would pile it up. Geometry,
+ * materials and textures stay: other objects may be using them.
  */
 export function discard(o: Object3D): void {
 	o.removeFromParent();

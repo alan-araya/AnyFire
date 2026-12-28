@@ -11,6 +11,7 @@ export { AnyFireProfile, type ProfileSource } from './core/profile.js';
 export { AnyFireServer, type Quality, type ServerOptions } from './three/server.js';
 export { AnyFireWind } from './three/wind.js';
 export { type Hit, type PhysicsAdapter, SceneSolids } from './three/physics.js';
+export { discard } from './three/registry.js';
 export type {
 	AnyFireBurnableProps, AnyFireColliderProps, AnyFireEmbersProps, AnyFireExplosionProps, AnyFireExplosiveBarrelProps, AnyFireProjectileProps, AnyFireProps, AnyFireWindProps,
 } from './generated/nodes.js';

@@ -28,7 +28,7 @@ de desenho (`.gdshaderinc`) de lá são convertidos para WGSL e, as de desenho, 
 | `npm run parity` | a física: repete no WebGPU os passos gravados no Godot e compara o gás (30 casos, uns 25 s) |
 | `npm run logic` | a lógica dos nós: os números que cada um manda para a GPU são os do Godot; explosões, pela imagem |
 | `npm run burn`, `npm run contact` | tempos de queima de dez objetos; a que distância o fogo acende o vizinho |
-| `npm run api` | a API pública e as idas e vindas (apagar, esconder, liberar num evento, trocar de servidor, clonar), 110 itens. `-- life som`: só uma parte |
+| `npm run api` | a API pública e as idas e vindas (apagar, esconder, liberar num evento, trocar de servidor, clonar), 111 itens. `-- life som`: só uma parte |
 | `npm run profiles` | os perfis em `.tres` vão ao Godot e voltam iguais |
 | `npm run site` | gera o site, serve num subcaminho e abre todas as páginas |
 | `npm run i18n` | todo texto tem tradução em pt e es |

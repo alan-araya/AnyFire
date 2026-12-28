@@ -1,7 +1,7 @@
 // Teste de desempenho: muitas tochas iguais. As mais próximas queimam como volume 3D, as outras como
 // cartões 2D que dividem poucas simulações.
 import { MathUtils, type Object3D, Vector3 } from 'three/webgpu';
-import { type AnyFire, type Prefab } from 'anyfire';
+import { type AnyFire, discard, type Prefab } from 'anyfire';
 import { Demo, query } from '../demo.js';
 import type { Hint } from '../hud.js';
 import { tr } from '../i18n.js';
@@ -41,7 +41,7 @@ export default class Hundred extends Demo {
 		const made = await Promise.all(Array.from({ length: Math.max(count - this.torches.length, 0) }, () => this.server.prefab('hand_torch')));
 		if (turn !== this.planting) return;
 		this.torches.push(...made);
-		for (const t of this.torches.splice(count)) t.removeFromParent();
+		for (const t of this.torches.splice(count)) discard(t);
 		const rnd = MathUtils.seededRandom;
 		rnd(5);
 		// alameda: pares dos dois lados do caminho e, com muitas, mais fileiras para fora

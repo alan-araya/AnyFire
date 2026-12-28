@@ -5,7 +5,7 @@ import {
 	AmbientLight, AudioListener, BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3, WebGPURenderer,
 } from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireEmbers, AnyFireExplosion, AnyFireExplosiveBarrel, AnyFireProfile, AnyFireProjectile, AnyFireServer, AnyFireWind, type ServerOptions } from 'anyfire';
+import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireEmbers, AnyFireExplosion, AnyFireExplosiveBarrel, AnyFireProfile, AnyFireProjectile, AnyFireServer, AnyFireWind, discard, type ServerOptions } from 'anyfire';
 import { RapierPhysics } from 'anyfire/rapier';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -140,6 +140,13 @@ const items: Record<string, Item> = {
 			await w.run(0.1);
 		}
 		check('a tocha que sai e volta também', kept() <= one + 1, { antes: one, depois: kept() });
+		const hand = async () => { const h = await w.server.prefab('hand_torch'); w.add(at(h, 1)); await w.run(0.2); return h; };
+		discard(await hand());
+		await w.run(0.1);
+		const clean = kept();
+		for (let i = 0; i < 3; i++) discard(await hand());
+		await w.run(0.1);
+		check('discard() de um prefab leva também o modelo', kept() <= clean, { antes: clean, depois: kept() });
 		w.close();
 	},
 

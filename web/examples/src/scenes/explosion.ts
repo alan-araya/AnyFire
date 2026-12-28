@@ -1,6 +1,6 @@
 // Explosões à luz do dia: barris que detonam uns aos outros.
 import { Frustum, Matrix4, type Object3D, Vector3 } from 'three/webgpu';
-import { AnyFireExplosion, type AnyFireExplosiveBarrel } from 'anyfire';
+import { AnyFireExplosion, type AnyFireExplosiveBarrel, discard } from 'anyfire';
 import { Demo } from '../demo.js';
 import type { Hint } from '../hud.js';
 import { tr } from '../i18n.js';
@@ -72,7 +72,7 @@ export default class Explosion extends Demo {
 	private async refill(): Promise<void> {
 		for (const b of [...this.barrels.children]) {
 			this.solids!.remove(b);
-			b.removeFromParent();
+			discard(b);
 		}
 		for (const at of this.places) {
 			const b = await this.server.prefab('explosive_barrel');

@@ -270,6 +270,8 @@ A campfire takes 37 MB of video memory at high quality; the nine objects, 252 MB
   turn off `castShadow` on the thing that carries the fire.
 - **Two GPUs in one laptop?** Browsers on Windows ignore the request for the fast one. Choose it for the browser in
   Settings → System → Display → Graphics.
+- **Taking things away.** Removing an object from the scene puts its fire away, and adding it again lights it. If it is not coming
+  back, `discard(object)` also frees what three.js keeps to draw it.
 - **More of the same.** `server.prefab()` loads each model once and shares it, so call it again for every copy. `clone()` works
   too, for a single node or for an object with its `AnyFireBurnable` inside.
 - **Sound** starts with the first click or key, as browsers demand. `server.sounds.volume` and `server.sounds.enabled`
