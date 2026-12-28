@@ -32,12 +32,13 @@
 | `web/anyfire/assets/**` (models, pictures and sounds of the three.js version) | the files of `godot/addons/anyfire/props` and `sounds` above, converted by `web/tools/assets.py`: textures to WebP, sounds to MP3 | same as the originals, MIT |
 | `web/examples/public/scenery/**` | the files of `godot/assets/models/anyfire`, `assets/textures/anyfire` and the wall of `assets/textures/corredor` above, converted by the same script | same as the originals, MIT |
 | `web/examples/public/icon.svg` | copy of `godot/icon.svg` | by the author |
+| `web/examples/public/menu/*.webp`, `web/examples/public/compare/*.webp` | screenshots of this project in both engines (`web/tools/pictures.mjs`); `menu/dracarys.webp` is a screenshot of the author's original three.js project | by the author |
 | `godot/assets/ui/menu/*.jpg` | screenshots of the project's scenes (`godot/tools/cenas/miniaturas.sh`) | by the author |
 | castle corridor | geometry built in code (`godot/scripts/scene/corridor.gd`: walls, pilasters, arches) | by the author |
 | `godot/icon.svg` | hand-drawn in this project (SVG) | by the author |
 | dragon, rock, mountains | procedural geometry generated in code (`godot/scripts/scene/dragon.gd`, `godot/scripts/burn/rock_body.gd`, `godot/scripts/scene/world_env.gd`) | by the author |
 | 3D noise and blackbody LUT | generated at startup (`noise_gen.comp`, `godot/scripts/core/blackbody.gd`) | by the author |
-| `docs/media/*` (`.png`, `anyfire.webp`, `anyfire-prefabs.jpg`) | pictures and recordings of this project (`godot/tools/cenas/filme.sh`, `godot/tools/cenas/folha_prefabs.sh`) | by the author |
+| `docs/media/*` (`.png`, `anyfire.webp`, `anyfire-prefabs.jpg`, `anyfire-engines.jpg`) | pictures and recordings of this project (`godot/tools/cenas/filme.sh`, `godot/tools/cenas/folha_prefabs.sh`, `web/tools/pictures.mjs`) | by the author |
 | interface fonts | system fonts via `SystemFont`: Georgia or Times New Roman for titles, Segoe UI or Arial for the rest (Cinzel, SF Pro and Noto Sans where installed) | nothing is redistributed in the project |
 
 No third-party assets are distributed with the project. The assets above, like the code, are released under the MIT license in [`LICENSE`](LICENSE).

@@ -1,0 +1,31 @@
+# A versão do three.js está em dia com o addon do Godot, compila e gera o site?
+# (As provas que comparam as duas engines precisam de placa de vídeo e rodam na máquina de quem desenvolve.)
+name: web
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths: ['godot/addons/anyfire/**', 'godot/scenes/anyfire/**', 'shared/**', 'web/**', '.github/workflows/web.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npx tsc --noEmit -p examples
+      - run: npm run package
+      - run: npm run build

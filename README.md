@@ -2,9 +2,10 @@
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
 
-**Real-time simulated fire for Godot 4.8: drop it in a scene and it moves, lights, spreads and burns things down**
+**Real-time simulated fire for Godot 4.8 and three.js: drop it in a scene and it moves, lights, spreads and burns things down**
 
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![three.js](https://img.shields.io/badge/three.js-r188%20%C2%B7%20WebGPU-049ef4?style=for-the-badge&logo=threedotjs&logoColor=white)](web/anyfire/README.md)
 [![Compute shaders](https://img.shields.io/badge/fluid-compute%20shaders-ac162c?style=for-the-badge&logo=vulkan&logoColor=white)](docs/PHYSICS.md)
 [![MIT](https://img.shields.io/badge/license-MIT-ff7a1a?style=for-the-badge)](LICENSE)
 [![Built with Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://claude.ai/code)
@@ -16,14 +17,15 @@ you swing, wraps around a column, lights the wall next to it and sets fire to th
 
 In this repository:
 
-- **the addon** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md)): self-contained, MIT, 14 prefabs ready to copy into your project;
-- **nine scenes** that show it at work, with a menu in English, Portuguese and Spanish;
+- **the Godot addon** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md)): self-contained, MIT, 14 prefabs ready to copy into your project;
+- **the three.js package** ([`web/anyfire`](web/anyfire/README.md)): the same nodes, prefabs, profiles and physics in the browser;
+- **nine scenes** that show it at work, in both, with a menu in English, Portuguese and Spanish;
 - **Dracarys**, where it all began: a dragon in a 14-million-cell simulation, and a castle corridor lit by ten simulated
   torches. [Fire physics behind AnyFire](docs/fire-physics-behind.md) shows how they work.
 
 **Author:** Alan Araya. Code produced with Claude, in Claude Code sessions.
 
-## Use it in your project
+## Use it in Godot
 
 1. Get [the repository](https://github.com/alan-araya/AnyFire) and copy its `godot/addons/anyfire` folder into the `addons` folder of your
    project.
@@ -52,6 +54,48 @@ health -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 
 ![The fourteen prefabs](docs/media/anyfire-prefabs.jpg)
 
+## Use it in three.js
+
+```
+npm install anyfire three
+npx anyfire-assets public/anyfire
+```
+
+```js
+import { AnyFireBurnable, AnyFireServer } from 'anyfire';
+
+const server = new AnyFireServer(renderer, scene, camera, { assets: '/anyfire/' });      // a WebGPURenderer
+scene.add(await server.prefab('campfire'));
+
+const burnable = new AnyFireBurnable();      // burn a mesh of yours
+crate.add(burnable);
+burnable.ignite(hit.point);
+
+renderer.setAnimationLoop(() => {
+	server.update();
+	renderer.render(scene, camera);
+});
+```
+
+[The package's README](web/anyfire/README.md) has the whole API. To run the examples from this repository: `npm install` and
+`npm run dev` in the `web` folder.
+
+> The package is not on npm yet. Until then, `npm install` and `npm pack -w anyfire` in the `web` folder make a `.tgz` that you can
+> install in your project in its place.
+
+### One physics, two engines
+
+Nobody writes the simulation twice. A tool of this project converts the compute shaders of the addon to WebGPU, together with
+the functions that draw the flames, and exports the profiles, the prefabs and the scenes. A test then records the steps of 30
+fires in Godot, plays them again in the browser and compares the gas cell by cell.
+
+![Three fires, each half in Godot and half in three.js](docs/media/anyfire-engines.jpg)
+
+*The same step of the same fire: in each picture, Godot on the left and three.js on the right.*
+
+A profile made in one opens in the other: the examples have an editor that shows the flame while you shape it, and saves it for
+both.
+
 ## What it does
 
 - **3D up close, 2D far away.** The nearest fires are 3D fluids drawn by ray marching, seen from any side. The others are
@@ -67,12 +111,13 @@ health -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 - **Wind and solids.** Flames lean with the wind and flow around the solids you mark.
 - **Your own fire.** A profile is a resource with the fuel, the motion and the colours. Duplicate one, change it in the
   inspector and see the flame change in the editor.
-- **Every renderer.** Forward+ and Mobile run the simulation. Compatibility has no compute shaders: there the flames are
-  drawn from noise and the objects burn with a simpler model, with the same nodes, signals, lights and sounds.
+- **Every renderer.** Forward+, Mobile and WebGPU run the simulation. Compatibility and WebGL 2 have no compute shaders: there
+  the flames are drawn from noise and the objects burn with a simpler model, with the same nodes, signals, lights and sounds.
 
 ## The scenes
 
-Open `godot/project.godot` in the editor and press F5, or run `godot --path godot` in the repository's folder.
+In Godot, open `godot/project.godot` in the editor and press F5, or run `godot --path godot` in the repository's folder. In the
+browser, `npm run dev` in `web`: the nine AnyFire scenes are there too (Dracarys and the corridor are only in Godot).
 
 | | | |
 |---|---|---|
@@ -86,7 +131,8 @@ The language and the quality of the fire are chosen in the menu.
 
 ## What it costs
 
-Measured on an RTX 4060 Laptop at 1600×900, high quality. Every scene below holds 60 frames per second, the limit of the
+In Godot, measured on an RTX 4060 Laptop at 1600×900, high quality. (The [package's README](web/anyfire/README.md#cost-and-budgets) has the
+numbers for the browser.) Every scene below holds 60 frames per second, the limit of the
 monitor used, and its slowest frame takes 17 to 18 ms.
 
 | scene | fires burning | 3D cells | simulation (GPU) | drawing the scene (GPU) |
@@ -135,6 +181,9 @@ Two documents go further:
 | `godot/scenes/anyfire`, `godot/scripts/demos` | the nine AnyFire scenes |
 | `godot/scenes/menu.tscn`, `godot/scripts/ui`, `godot/translations` | menu, interface and languages |
 | `godot/scenes/main.tscn`, `godot/scenes/corredor.tscn`, `godot/scripts`, `godot/shaders` | [Dracarys](docs/fire-physics-behind.md) and the torch corridor, with a solver of their own |
+| `web/anyfire` | the npm package for three.js: nodes, converted shaders, models and sounds |
+| `web/examples` | the examples site: menu, the nine scenes, the profile editor and the comparison |
+| `web/tools`, `shared` | what converts the addon, checks that both versions match and tests the package · what Godot exports for the other engines |
 | `godot/tools` | what builds the models, the textures, the sounds, the scenes and the pictures, and the test benches |
 | `docs` | the [fire physics](docs/fire-physics-behind.md), the [equations](docs/PHYSICS.md) and the [devblog](docs/devblog/README.md) (in Portuguese) |
 

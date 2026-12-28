@@ -225,7 +225,9 @@ takes 1.2 ms of simulation at `HIGH`.
 The Compatibility renderer cannot run the simulation. The same scenes still work there: flames are drawn from animated
 noise, and objects burn with a simpler model that runs on the CPU and emits the same signals. The fireball of an explosion
 is built from puffs, with the same sparks, debris and dust around it. Lights, embers and sounds are the same. There is no
-simulated smoke, and flames ignore colliders. It was tested on Windows; web exports, which use this renderer, were not.
+simulated smoke, and flames ignore colliders. It was tested on Windows; web exports, which use this renderer, were not. For
+web pages there is a [three.js version](https://github.com/alan-araya/AnyFire/tree/master/web/anyfire#readme) of these same nodes,
+with the full simulation in WebGPU. A profile saved in one opens in the other.
 
 ## Known limits
 
