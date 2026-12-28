@@ -1,7 +1,7 @@
 // Monta uma cena de exemplo a partir do que sai do Godot (scenes.json, refeito por npm run generate): luzes, céu, névoa, chão,
 // capim, modelos e objetos que queimam. O fogo em si é todo do pacote.
 import {
-	AmbientLight, BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh,
+	AmbientLight, BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial,
 	MeshStandardMaterial, type Object3D, type PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SpotLight, SRGBColorSpace, type Texture, Vector3,
 } from 'three/webgpu';
 import { color, dot, float, floor, fract, length, max, mix, normalize, normalWorldGeometry, positionView, sin, step, vec2, vec3, fog } from 'three/tsl';
@@ -179,7 +179,13 @@ async function scatter(server: AnyFireServer, p: Props): Promise<Object3D> {
 	}
 	out.receiveShadow = true;
 	out.castShadow = false;
-	return out;
+	// Um tufo tapa o outro, e cada camada escondida pagaria a conta de todas as luzes. Primeiro só a
+	// profundidade, um fio atrás; depois a cor, só do que ficou à vista. (O Godot faz isso com a cena inteira.)
+	const first = new InstancedMesh(g, new MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: m.side, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), count);
+	first.instanceMatrix = out.instanceMatrix;
+	first.renderOrder = -1;
+	mat.depthWrite = false;
+	return new Group().add(first, out);
 }
 
 // ---------------------------------------------------------------- a cena

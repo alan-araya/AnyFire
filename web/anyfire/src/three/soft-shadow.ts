@@ -6,7 +6,7 @@
 // A blur this wide would darken the ground by itself: seen from a low flame, two points of the floor
 // next to each other are at very different distances. So each sample is compared with where its own
 // ray meets the plane of the surface, and no more than a hair of bias is needed.
-import { abs, cross, cubeTexture, dot, float, Fn, fract, interleavedGradientNoise, Loop, max, mix, normalize, normalWorldGeometry, reference, renderGroup, screenCoordinate, sqrt, vec2, vec3, vogelDiskSample } from 'three/tsl';
+import { abs, cross, cubeTexture, dot, float, Fn, fract, If, interleavedGradientNoise, Loop, max, mix, normalize, normalWorldGeometry, reference, renderGroup, screenCoordinate, sqrt, vec2, vec3, vogelDiskSample } from 'three/tsl';
 import type { Node } from './tsl.js';
 
 const NARROWEST = 0.004;
@@ -14,6 +14,8 @@ const NARROWEST = 0.004;
 const HALFWAY = 0.62;
 /** What stands closer to the surface than this (share of the way from the flame) is touching it. */
 const CLOSE = 0.86;
+/** Samples of an edge that is sharp anyway. */
+const FEW = 4;
 
 /**
  * `shadow.radius` holds the radius of the flame, in metres. `probes`: rays that look for what is in the
@@ -53,26 +55,38 @@ export const flameShadow = (samples: number, probes = 6): Node => (Fn as Node)((
 		const slope = (sqrt((float(1) as Node).sub(facing.mul(facing))) as Node).div(facing);
 		return (float(0.997) as Node).sub(slope.div(of('mapSize', 'vec2', shadow).x));
 	};
-	const lit = (float(0) as Node).toVar();
-	const gather = (spread: Node) => (Loop as Node)(samples, ({ i }: { i: Node }) => { lit.addAssign(free((vogelDiskSample as Node)(i, samples, turn), spread, 0.996)); });
-	if (!probes) {
-		gather((flame.mul((1 - HALFWAY) / HALFWAY).clamp(NARROWEST, limit) as Node).toConst());
-		return lit.div(samples);
-	}
-	const blocked = (float(0) as Node).toVar();
-	const early = (float(0) as Node).toVar();
-	(Loop as Node)(probes, ({ i }: { i: Node }) => {
-		const at = (vogelDiskSample as Node)(i, probes, turn).toConst();
-		blocked.addAssign((float(1) as Node).sub(free(at, flame, CLOSE)));
-		early.addAssign((float(1) as Node).sub(free(at, flame, (fract((float(i) as Node).mul(0.618034).add(noise)) as Node).mul(CLOSE))));
-	});
-	const where = (float(1) as Node).sub(early.div(blocked.max(0.001))).mul(CLOSE).clamp(0.12, CLOSE).toConst();
-	const wide = flame.mul((float(1) as Node).sub(where).div(where)).clamp(NARROWEST, limit);
-	// Right behind an object the shadow is sharp: nothing was found but what touches the surface.
-	const open = blocked.div(probes).mul(2.5).min(1).toConst();
-	gather((mix(float(NARROWEST), wide, open) as Node).toConst());
-	// (three.js draws the back faces into the shadow map: at the foot of an object the samples that fall
-	// a little short of it miss them, and light would leak in. The one in the middle does not. It needs
-	// some slack where the light only grazes the surface: there one texel covers a long stretch of it.)
-	return lit.div(samples).mul(mix(free(vec2(0, 0), float(0), slack()), float(1), open));
+	const lit = (float(1) as Node).toVar();
+	/** Share of the flame that is in sight, looking for what is in the way inside a disc. */
+	const gather = (count: number, spread: Node): Node => {
+		const sum = (float(0) as Node).toVar();
+		(Loop as Node)(count, ({ i }: { i: Node }) => { sum.addAssign(free((vogelDiskSample as Node)(i, count, turn), spread, 0.996)); });
+		return sum.div(count);
+	};
+	const look = (): void => {
+		if (!probes) {
+			lit.assign(gather(samples, (flame.mul((1 - HALFWAY) / HALFWAY).clamp(NARROWEST, limit) as Node).toConst()));
+			return;
+		}
+		const blocked = (float(0) as Node).toVar();
+		(Loop as Node)(probes, ({ i }: { i: Node }) => { blocked.addAssign((float(1) as Node).sub(free((vogelDiskSample as Node)(i, probes, turn), flame, CLOSE))); });
+		// (three.js draws the back faces into the shadow map: at the foot of an object the samples that
+		// fall a little short of it miss them, and light would leak in. The one in the middle does not. It
+		// needs some slack where the light only grazes the surface: there one texel covers a long stretch.)
+		const middle = (free(vec2(0, 0), float(0), slack()) as Node).toConst();
+		// Right behind an object the shadow is sharp: nothing was found but what touches the surface.
+		const open = blocked.div(probes).mul(2.5).min(1).toConst();
+		(If as Node)(blocked.greaterThan(0), () => {
+			const early = (float(0) as Node).toVar();
+			(Loop as Node)(probes, ({ i }: { i: Node }) => {
+				early.addAssign((float(1) as Node).sub(free((vogelDiskSample as Node)(i, probes, turn), flame, (fract((float(i) as Node).mul(0.618034).add(noise)) as Node).mul(CLOSE))));
+			});
+			const where = (float(1) as Node).sub(early.div(blocked.max(0.001))).mul(CLOSE).clamp(0.12, CLOSE).toConst();
+			const wide = flame.mul((float(1) as Node).sub(where).div(where)).clamp(NARROWEST, limit);
+			lit.assign(gather(samples, (mix(float(NARROWEST), wide, open) as Node).toConst()));
+		}).Else(() => { lit.assign(gather(FEW, float(NARROWEST))); });
+		lit.mulAssign(mix(middle, float(1), open));
+	};
+	// (out of the reach of the light there is nothing to see, and what turns its back on it is in its own shadow)
+	(If as Node)((dot(n, bd3D) as Node).greaterThan(0.5), () => { lit.assign(0); }).ElseIf(distance.lessThan(far), look);
+	return lit;
 });
