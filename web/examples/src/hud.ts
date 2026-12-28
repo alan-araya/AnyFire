@@ -1,39 +1,26 @@
 // Interface das cenas: título e situação à esquerda, custo do fogo à direita e os atalhos embaixo.
+import { el } from './dom.js';
 import { tr } from './i18n.js';
 
 /** [tecla, o que faz, ação quando tocam nela (para quem não tem teclado)] */
 export type Hint = [string, string, (() => void)?];
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
-	const e = document.createElement(tag);
-	if (cls) e.className = cls;
-	if (text) e.textContent = text;
-	return e;
-};
-
 export class Hud {
-	readonly root = el('div', 'hud');
-	private readonly status = el('p', 'status');
+	readonly root = el('div', { class: 'hud' });
+	private readonly status = el('p', { class: 'status' });
 	private readonly fps = el('strong');
 	private readonly stats = el('div');
 	private seen = '';
 
 	constructor(title: string, text: string, hints: Hint[]) {
-		const left = el('section', 'panel about');
-		const body = el('p', 'body', tr(text));
-		left.append(el('h1', '', tr(title)), body, this.status);
+		const body = el('p', { class: 'body' }, tr(text));
 		// a explicação fica o tempo de ler e sai da frente do fogo
 		setTimeout(() => body.classList.add('gone'), 11000);
-		const right = el('section', 'panel numbers');
-		right.append(this.fps, this.stats);
-		const keys = el('nav', 'panel keys');
+		const keys = el('nav', { class: 'panel keys' });
 		for (const [key, what, act] of hints) {
-			const b = el(act ? 'button' : 'span', 'hint');
-			b.append(el('kbd', '', tr(key)), tr(what));
-			if (act) b.addEventListener('click', act);
-			keys.append(b);
+			keys.append(el(act ? 'button' : 'span', { class: 'hint', onclick: act }, el('kbd', {}, tr(key)), tr(what)));
 		}
-		this.root.append(left, right, keys);
+		this.root.append(el('section', { class: 'panel about' }, el('h1', {}, tr(title)), body, this.status), el('section', { class: 'panel numbers' }, this.fps, this.stats), keys);
 		document.body.append(this.root);
 	}
 
@@ -56,9 +43,7 @@ export class Hud {
 /** Aviso no meio da tela: carregando, sem WebGPU, erro. */
 export function notice(text: string, detail = ''): HTMLElement {
 	document.querySelector('.notice')?.remove();
-	const box = el('div', 'notice');
-	box.append(el('p', '', text));
-	if (detail) box.append(el('small', '', detail));
+	const box = el('div', { class: 'notice' }, el('p', {}, text), detail && el('small', {}, detail));
 	document.body.append(box);
 	return box;
 }

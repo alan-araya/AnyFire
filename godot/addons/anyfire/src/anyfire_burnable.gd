@@ -83,6 +83,7 @@ var _cells := Vector3i.ZERO
 var _cell := 0.1                   # target space
 var _surface := PackedByteArray()
 var _built := false
+var _host: Node3D                  # the parent, when nobody said what the target is
 var _early := 0.0                  # ignite_all() before the node was in the tree
 var _active := false
 var _lit := false
@@ -223,6 +224,7 @@ func _request(point: Vector3, radius: float, power: float) -> void:
 func build() -> void:
 	if target == null:
 		target = get_parent() as Node3D
+		_host = target
 	if target == null or not is_inside_tree():
 		return
 	if _built:
@@ -269,7 +271,10 @@ func _start() -> void:
 
 ## True when there is something to burn. (A game may light it from a _ready(), before _start().)
 func _ensure_built() -> bool:
-	if not _built:
+	if is_instance_valid(_host) and target == _host and get_parent() != _host:
+		target = null          # it was put in another object
+		build()
+	elif not _built:
 		build()
 	return not _surface.is_empty() and is_instance_valid(target) and target.is_inside_tree()
 

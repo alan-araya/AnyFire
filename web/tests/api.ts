@@ -232,9 +232,12 @@ async function run() {
 	check('dispose() tira tudo da cena', !scene.children.includes(server.root) && fires['play ao entrar']!.representation() === 'asleep');
 	const second = new AnyFireServer(renderer, scene, camera, { assets: '/anyfire/', quality: 'low', sound: false });
 	await second.ready;
-	for (let i = 0; i < 30; i++) second.update(1 / 60);
-	renderer.render(scene, camera);
-	await device?.queue.onSubmittedWorkDone();
+	for (let i = 0; i < 30; i++) {
+		second.update(1 / 60);
+		renderer.render(scene, camera);
+		await device?.queue.onSubmittedWorkDone();
+		await new Promise((ok) => setTimeout(ok, 0));
+	}
 	check('outro servidor na mesma cena reacende os fogos', second.all.length > 5 && second.all.some((f) => f.emission() > 0));
 	second.dispose();
 	check('a GPU não reclamou de nada', errors.length === 0);

@@ -4,7 +4,7 @@ import { ANY_FIRE_PROJECTILE_DEFAULTS, type AnyFireProjectileProps } from '../ge
 import { AnyFire } from './any-fire.js';
 import { AnyFireExplosion } from './explosion.js';
 import type { Hit } from './physics.js';
-import { type Joined, register } from './registry.js';
+import { copyProps, type Joined, register } from './registry.js';
 import type { AnyFireServer } from './server.js';
 
 const from = new Vector3();
@@ -116,5 +116,14 @@ export class AnyFireProjectile extends Object3D<AnyFireProjectileEvents> impleme
 		this.removeFromParent();
 		if (this._server) this._leave();
 		this.fire.dispose();
+	}
+
+	override copy(source: this, recursive = true): this {
+		super.copy(source, false);
+		copyProps(this, source, ANY_FIRE_PROJECTILE_DEFAULTS);
+		this.velocity.copy(source.velocity);
+		this.fire.copy(source.fire, false);
+		if (recursive) for (const c of source.children) if (c !== source.fire) this.add(c.clone());
+		return this;
 	}
 }

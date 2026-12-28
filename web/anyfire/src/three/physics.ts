@@ -2,7 +2,7 @@
 // hits, where the ground is, and something to push. Give it the solid objects of the scene
 // (`server.solids`), or an adapter for the engine that your game uses. There is one ready for
 // Rapier: see ../rapier.ts.
-import { type Object3D, Raycaster, Vector3 } from 'three';
+import { type Intersection, type Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 
 export interface Hit {
 	point: Vector3;
@@ -32,6 +32,14 @@ export interface PhysicsAdapter {
 const ray = new Raycaster();
 const way = new Vector3();
 
+/** The meshes in sight that the ray goes through (sprites, lines and points are not solid). */
+function cross(o: Object3D, out: Intersection[]): Intersection[] {
+	if (!o.visible) return out;
+	if ((o as Mesh).isMesh && o.layers.test(ray.layers)) o.raycast(ray, out);
+	for (const c of o.children) cross(c, out);
+	return out;
+}
+
 /** Without a physics engine: rays against the meshes of a list of objects. */
 export class SceneSolids implements PhysicsAdapter {
 	/** What stops a jet and a fireball. Their children count. */
@@ -53,7 +61,7 @@ export class SceneSolids implements PhysicsAdapter {
 		ray.set(from, way);
 		ray.far = far;
 		ray.layers.mask = mask | 0;
-		const hit = ray.intersectObjects(this.list, true).find((h) => h.object.visible);
+		const hit = this.list.flatMap((o) => cross(o, [])).reduce<Intersection | null>((a, b) => (a && a.distance <= b.distance ? a : b), null);
 		if (!hit) return best;
 		const normal = new Vector3(0, 1, 0);
 		if (hit.normal) normal.copy(hit.normal).transformDirection(hit.object.matrixWorld);

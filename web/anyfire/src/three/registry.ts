@@ -1,7 +1,7 @@
 // Every AnyFire node is known from the moment it is created, without holding on to it: adding it to
 // the scene is all it takes to burn, and removing it (or whatever carries it) is all it takes to
 // put it away.
-import type { Object3D } from 'three';
+import type { Mesh, Object3D } from 'three';
 import type { AnyFireServer } from './server.js';
 
 export interface Joined extends Object3D {
@@ -46,4 +46,21 @@ export function leaveAll(server: AnyFireServer): void {
 export function visible(node: Object3D): boolean {
 	for (let n: Object3D | null = node; n; n = n.parent) if (!n.visible) return false;
 	return true;
+}
+
+/**
+ * Takes an object out of the scene for good. three.js keeps what it prepared to draw a mesh until the
+ * mesh says goodbye: without that, every explosion would leave a little more behind.
+ */
+export function discard(o: Object3D): void {
+	o.removeFromParent();
+	o.traverse((m) => { if ((m as Mesh).isMesh) (m as Mesh).dispose(); });
+}
+
+/** What `clone()` has to take along, besides what three.js copies. */
+export function copyProps<T extends object>(to: T, from: T, names: object): void {
+	for (const k of Object.keys(names) as (keyof T)[]) {
+		const v = from[k];
+		to[k] = Array.isArray(v) ? [...v] as T[keyof T] : v;
+	}
 }

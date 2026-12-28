@@ -33,6 +33,7 @@ export class RapierPhysics implements PhysicsAdapter {
 	private readonly links = new Map<number, Link>();
 	private time = 0;
 	private owed = 0;
+	private seen = -1;
 
 	constructor(engine: Engine, world: World) {
 		this.engine = engine;
@@ -73,11 +74,20 @@ export class RapierPhysics implements PhysicsAdapter {
 			this.world.step();
 		}
 		this.time += delta;
-		this.sync(this.owed / DT);
+		this.place(this.owed / DT);
 	}
 
-	/** Puts the objects where their bodies are. `ahead`: 0 where they were before the last step, 1 where they are now. */
-	sync(ahead = 1): void {
+	/** Puts the objects where their bodies are. Once per frame, if your game steps the world by itself. */
+	sync(): void {
+		// (nobody says how much time went by, and the pieces of a barrel are there only for a while)
+		const now = performance.now() / 1000;
+		if (this.seen >= 0) this.time += Math.min(now - this.seen, 0.1);
+		this.seen = now;
+		this.place(1);
+	}
+
+	/** `ahead`: 0 where they were before the last step, 1 where they are now. */
+	private place(ahead: number): void {
 		for (const [handle, l] of this.links) {
 			if (this.time > l.until) {
 				this.links.delete(handle);
@@ -137,8 +147,9 @@ export class RapierPhysics implements PhysicsAdapter {
 
 	throw(piece: Object3D, velocity: Vector3, spin: Vector3, mass: number, life: number, gone: () => void): void {
 		const { engine, world } = this;
+		const scale = new Vector3();
 		piece.updateWorldMatrix(true, true);
-		piece.matrixWorld.decompose(v, q, new Vector3());
+		piece.matrixWorld.decompose(v, q, scale);
 		// a box around it, on its own axes
 		m.copy(piece.matrixWorld).invert();
 		const box = new Box3();
@@ -148,8 +159,8 @@ export class RapierPhysics implements PhysicsAdapter {
 			if (!g.boundingBox) g.computeBoundingBox();
 			box.union(g.boundingBox!.clone().applyMatrix4(new Matrix4().multiplyMatrices(m, o.matrixWorld)));
 		});
-		const half = box.getSize(new Vector3()).multiplyScalar(0.5).max(new Vector3(0.015, 0.015, 0.015));
-		const c = box.getCenter(new Vector3());
+		const half = box.getSize(new Vector3()).multiply(scale).multiplyScalar(0.5).max(new Vector3(0.015, 0.015, 0.015));
+		const c = box.getCenter(new Vector3()).multiply(scale);
 		const body = world.createRigidBody(engine.RigidBodyDesc.dynamic().setTranslation(v.x, v.y, v.z).setRotation(q).setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(spin));
 		// (the pieces fly through each other: they only find the solid things of the scene)
 		world.createCollider(engine.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(c.x, c.y, c.z).setMass(mass).setCollisionGroups(0x8000_7fff), body);

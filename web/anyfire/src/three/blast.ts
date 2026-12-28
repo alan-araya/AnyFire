@@ -18,6 +18,7 @@ import { AnyFireProfile, T_MAX, toLinear } from '../core/profile.js';
 import type { AnyFireExplosionProps } from '../generated/nodes.js';
 import type { Assets } from './assets.js';
 import { FireLight } from './lights.js';
+import { discard } from './registry.js';
 import { draw, type Node, perObject, perObjectTexture, premultiplied, rampTexture, sceneViewZ } from './tsl.js';
 
 const SPRAY = 3;
@@ -403,7 +404,7 @@ export class Blast {
 	}
 
 	dispose(): void {
-		for (const p of this.parts) p.removeFromParent();
+		for (const p of this.parts) discard(p);
 		this.parts.length = 0;
 		this.ball?.geometry.dispose();
 	}

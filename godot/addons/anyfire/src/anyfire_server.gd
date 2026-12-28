@@ -398,13 +398,14 @@ func ambient_for(node: Node3D) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
 
 
-## Up to 8 colliders that touch a sphere around `centre`.
+## The colliders that touch a sphere around `centre`: the 8 nearest ones.
 func colliders_near(centre: Vector3, radius: float) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for c in _colliders:
 		var reach: float = c.reach()
 		if reach > 0.0 and c.is_visible_in_tree() and c.global_position.distance_to(centre) < radius + reach:
 			out.append(c)
-			if out.size() == 8:
-				break
+	if out.size() > 8:
+		out.sort_custom(func(a: AnyFireCollider, b: AnyFireCollider) -> bool: return a.distance_to(centre) < b.distance_to(centre))
+		out.resize(8)
 	return out

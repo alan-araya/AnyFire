@@ -1,6 +1,6 @@
 import { Object3D, Vector3 } from 'three';
 import { ANY_FIRE_COLLIDER_DEFAULTS, type AnyFireColliderProps } from '../generated/nodes.js';
-import { type Joined, register, visible } from './registry.js';
+import { copyProps, type Joined, register, visible } from './registry.js';
 import type { AnyFireServer } from './server.js';
 import { Transform } from './transform.js';
 
@@ -104,5 +104,11 @@ export class AnyFireCollider extends Object3D implements Joined {
 			turned.x.x, turned.x.y, turned.x.z, 0,
 			turned.y.x, turned.y.y, turned.y.z, 0,
 			turned.z.x, turned.z.y, turned.z.z, 0], at);
+	}
+
+	override copy(source: this, recursive?: boolean): this {
+		super.copy(source, recursive);
+		copyProps(this, source, ANY_FIRE_COLLIDER_DEFAULTS);
+		return this;
 	}
 }

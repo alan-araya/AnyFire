@@ -1,7 +1,7 @@
-import { Box3, MathUtils, type Mesh, Object3D, type Object3DEventMap, Vector3 } from 'three';
+import { Box3, MathUtils, type Mesh, Object3D, type Object3DEventMap, Quaternion, Vector3 } from 'three';
 import { ANY_FIRE_EXPLOSIVE_BARREL_DEFAULTS, type AnyFireExplosiveBarrelProps } from '../generated/nodes.js';
 import { AnyFireExplosion, type BlastListener } from './explosion.js';
-import { type Joined, register } from './registry.js';
+import { copyProps, discard, type Joined, register } from './registry.js';
 import type { AnyFireServer } from './server.js';
 
 const rand = MathUtils.randFloat;
@@ -77,7 +77,7 @@ export class AnyFireExplosiveBarrel extends Object3D<AnyFireExplosiveBarrelEvent
 			else if (typeof this.explosion === 'function') place(this.explosion());
 			else void server.prefab(this.explosion as never).then(place);
 		}
-		this.removeFromParent();
+		discard(this);
 		this._leave();
 		this.dispatchEvent({ type: 'exploded', barrel: this });
 	}
@@ -93,6 +93,10 @@ export class AnyFireExplosiveBarrel extends Object3D<AnyFireExplosiveBarrelEvent
 			pieces.traverse((o) => { if ((o as Mesh).isMesh) list.push(o as Mesh); });
 			const middle = new Vector3(0, 0.35, 0).applyMatrix4(at);
 			const strength = Math.sqrt(this.explosionSize);
+			const [turn, scale] = [new Quaternion(), new Vector3()];
+			at.decompose(new Vector3(), turn, scale);
+			parent.updateWorldMatrix(true, false);
+			const inside = parent.matrixWorld.clone().invert();
 			for (const m of list) {
 				// (each piece turns around its own middle)
 				const box = new Box3().setFromObject(m);
@@ -106,11 +110,12 @@ export class AnyFireExplosiveBarrel extends Object3D<AnyFireExplosiveBarrelEvent
 				local.decompose(m.position, m.quaternion, m.scale);
 				piece.add(m);
 				piece.position.copy(centre).applyMatrix4(at);
-				piece.quaternion.setFromRotationMatrix(at);
+				piece.quaternion.copy(turn);
+				piece.scale.copy(scale);
 				const out = new Vector3().subVectors(piece.position, middle).normalize().add(new Vector3(0, rand(0.4, 1.4), 0));
 				const velocity = out.multiplyScalar(rand(4, 11)).add(new Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))).multiplyScalar(strength);
 				const spin = new Vector3(rand(-11, 11), rand(-11, 11), rand(-11, 11));
-				parent.worldToLocal(piece.position);
+				piece.applyMatrix4(inside);
 				parent.add(piece);
 				server._throw(piece, velocity, spin, 2, this.debrisLife * rand(0.7, 1.2));
 			}
@@ -136,5 +141,11 @@ export class AnyFireExplosiveBarrel extends Object3D<AnyFireExplosiveBarrelEvent
 	override dispose(): void {
 		this.removeFromParent();
 		if (this._server) this._leave();
+	}
+
+	override copy(source: this, recursive?: boolean): this {
+		super.copy(source, recursive);
+		copyProps(this, source, ANY_FIRE_EXPLOSIVE_BARREL_DEFAULTS);
+		return this;
 	}
 }

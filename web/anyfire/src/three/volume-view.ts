@@ -10,6 +10,7 @@ import {
 } from 'three/tsl';
 import type { Volume } from '../core/volume.js';
 import { AnyFireProfile, T_MAX } from '../core/profile.js';
+import { discard } from './registry.js';
 import { draw, noVolume, perObject, perObjectTexture, premultiplied, rampTexture, sceneViewZ, wrapTexture, type Node } from './tsl.js';
 
 const box = new BoxGeometry(1, 1, 1);
@@ -74,6 +75,7 @@ export class VolumeView {
 		this.mesh = new Mesh(box, material());
 		this.mesh.name = 'AnyFire volume';
 		this.mesh.matrixAutoUpdate = false;
+		this.mesh.raycast = () => {};
 		this.mesh.visible = false;
 		views.set(this.mesh, this);
 	}
@@ -93,6 +95,6 @@ export class VolumeView {
 	}
 
 	dispose(): void {
-		this.mesh.removeFromParent();
+		discard(this.mesh);
 	}
 }

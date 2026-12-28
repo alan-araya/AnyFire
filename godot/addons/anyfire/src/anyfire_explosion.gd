@@ -75,7 +75,7 @@ var _burning := false                   # something is still on fire
 var _fireball_over := false
 var _marked := false
 var _blast_parts: AnyFireBlast
-var _left := {}                         # the fires on the ground: when each is lit and when it goes out
+var _left := {}                         # the fires on the ground: when each is lit, when it goes out, and whether it ever burned
 
 
 func _ready() -> void:
@@ -185,7 +185,7 @@ func _leave_fires(high: float) -> void:
 		f.finished.connect(func() -> void: _left.erase(f))
 		add_child(f, false, Node.INTERNAL_MODE_BACK)
 		f.global_position = hit.position
-		_left[f] = Vector2(randf_range(0.25, 0.7) * sqrt(size), ground_fire_life * (1.0 if i == 0 else randf_range(0.45, 0.95)))
+		_left[f] = Vector3(randf_range(0.25, 0.7) * sqrt(size), ground_fire_life * (1.0 if i == 0 else randf_range(0.45, 0.95)), 0.0)
 
 
 ## Where the ground is below a point: the first thing that is not a loose body (empty: none near).
@@ -214,7 +214,8 @@ func _settle(high: float) -> void:
 func _process(delta: float) -> void:
 	if _clock < 0.0:
 		return
-	_clock += delta * AnyFireServer.time_scale
+	# (a frame that takes too long delays the explosion, as it delays the simulation)
+	_clock += minf(delta, 0.1) * AnyFireServer.time_scale
 	_show(_clock)
 	if _burning and _fireball_over and _left.is_empty():
 		_burning = false
@@ -240,6 +241,11 @@ func _show(t: float) -> void:
 			f.intensity = clampf((_left[f].y - t) / 1.5, 0.35, 1.0)
 		if burns != f.emitting:
 			f.emitting = burns
+			_left[f].z = 1.0
+		if t >= _left[f].y and _left[f].z == 0.0:
+			# too short a life to be lit at all: there will be no end to wait for
+			_left.erase(f)
+			f.queue_free()
 	if shock != null:
 		var u := t / (SHOCK_TIME * sqrt(size))
 		shock.visible = u < 1.0

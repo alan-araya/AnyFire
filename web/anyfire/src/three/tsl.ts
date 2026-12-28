@@ -7,7 +7,7 @@ import {
 } from 'three/webgpu';
 import { cameraProjectionMatrixInverse, Fn, getViewPosition, glslFn, sampler, screenUV, uniform, viewportDepthTexture, wgslFn } from 'three/tsl';
 import { CODE, DRAW, type DrawFunction } from '../generated/draw.js';
-import { AnyFireProfile, LUT_SIZE } from '../core/profile.js';
+import { AnyFireProfile, LUT_SIZE, remember } from '../core/profile.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Node = any;
@@ -80,7 +80,7 @@ export function rampTexture(p: AnyFireProfile): DataTexture {
 		t = new DataTexture(Uint16Array.from(data, (x) => DataUtils.toHalfFloat(x)), LUT_SIZE, 1, RGBAFormat, HalfFloatType);
 		t.minFilter = t.magFilter = LinearFilter;
 		t.needsUpdate = true;
-		ramps.set(key, t);
+		remember(ramps, key, t);
 	}
 	return t;
 }

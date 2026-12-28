@@ -3,15 +3,14 @@ import { CARD, SPARKS, VOLUME } from '../generated/layout.js';
 import { ANY_FIRE_DEFAULTS, type AnyFireProps } from '../generated/nodes.js';
 import { AnyFireProfile, T_MAX, type ProfileSource } from '../core/profile.js';
 import { PROFILES, type ProfileName } from '../generated/profiles.js';
-import { MAX_COLLIDERS } from '../core/volume.js';
 import type { BurnSpots } from '../core/burn-spots.js';
 import type { Int3 } from '../core/gpu.js';
 import type { SparkRange } from '../core/sparks.js';
-import { type Batch, CardPicture } from './cards.js';
+import { type Batch, CardPicture, type Slot } from './cards.js';
 import { NoiseFlames } from './flames.js';
 import { FireLight } from './lights.js';
 import { FireSound, fromDb } from './sounds.js';
-import { type Joined, register, visible } from './registry.js';
+import { copyProps, type Joined, register, visible } from './registry.js';
 import type { AnyFireServer, Quality } from './server.js';
 import { Transform } from './transform.js';
 import type { VolumeView } from './volume-view.js';
@@ -131,6 +130,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _dirty = true;
 	private _fitted = 0;
 	private _fittedFor = '';
+	private _fittedAt: Quality | null = null;
 	private _age = 0;
 	private _strength = 0;
 	private _done = false;
@@ -141,6 +141,9 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _volumeAlpha = 0;
 	private _volumeAge = 0;
 	private _cells: Int3 = [0, 0, 0];
+	/** What it would have with all the room it wants, and the share of the detail that it got. */
+	private _wanted: Int3 = [0, 0, 0];
+	private _share = 1;
 	private _cell = 0.02;
 	private _fullCell = 0.02;
 	private readonly _fullSize = new Vector3(1, 1, 1);
@@ -150,17 +153,20 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _owed = 0;
 
 	// card
-	private _card = -1;
+	/** @internal Its slot (see Cards). -1: none. */
+	_card = -1;
 	private _cardAlpha = 0;
 	private _cardAge = 0;
-	private _cardLag: [number, number] = [0, 0];
+	/** How much of the flame of others is its own: it went out, and there was no room for a copy (see Cards.part). */
+	private _cardShare = 1;
+	/** -1: its picture is turned over. */
+	private _flip = 1;
 	private _cardWalk: [number, number] = [0, 0];
 	private _cardSoft: [number, number] = [0, 0];
 	private _cardAt: [number, number] = [0, 0];
 	private _cardReady = false;
 	private readonly _picture = new CardPicture();
 	private _batch: Batch | null = null;
-	private readonly _cardData = new Float32Array(CARD.floats);
 
 	/** Stands in for both without WebGPU. */
 	private _flames: NoiseFlames | null = null;
@@ -344,14 +350,30 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 
 	/** @internal */
 	_leave(): void {
-		this._releaseVolume();
-		this._releaseCard();
-		this._hide();
+		this._vanish();
 		this._flames?.dispose();
 		this._flames = null;
-		if (this._server) this._dropSparks(this._server);
 		this._server?._part(this);
 		this._server = null;
+	}
+
+	/** Out of the scene, hidden, or scaled down to nothing: it is not seen, heard or felt. */
+	private _vanish(): void {
+		this._releaseVolume();
+		this._releaseCard();
+		if (this._server) this._dropSparks(this._server);
+		this._hide();
+		this._emission = 0;
+	}
+
+	/** @internal The same flame would do for both. `moving`: even if they are on the move. */
+	_burnsLike(o: AnyFire, moving = false): boolean {
+		return o === this || (this._profile === o._profile && this._emitting === o._emitting && this.intensity === o.intensity && this.smokeEnabled === o.smokeEnabled && this.windScale === o.windScale
+			&& this.seed === o.seed && Math.abs(this.worldSize() - o.worldSize()) < 0.01 * o.worldSize() && (moving || (this._still && o._still)));
+	}
+
+	private get _still(): boolean {
+		return this._velocity.lengthSq() < 1e-6;
 	}
 
 	/** A card that burns steadily far away, in its place, is looked after one frame in three. */
@@ -363,9 +385,13 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 
 	/** @internal Called once per frame with the number of fixed steps to simulate. */
 	_advance(server: AnyFireServer, steps: number, dt: number, delta: number): void {
+		// (whoever heard that another fire went out may have taken this one away)
+		if (this._server !== server) return;
 		this.updateWorldMatrix(true, false);
 		if (this._mayRest(server)) {
 			this._rested += delta;
+			this._age += steps * dt;
+			if (steps > 0) this._stepSparks(server, steps * dt);
 			return;
 		}
 		delta += this._rested;
@@ -374,19 +400,19 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 
 		// it may grow or shrink with what carries it, down to nothing (an object that pops up)
 		const s = this.worldSize();
-		if (s <= 0) {
-			this._releaseVolume();
-			this._releaseCard();
-			this._hide();
+		if (s <= 0 || this.matrixWorld.determinant() === 0) {
+			this._vanish();
 			this._hasLast = false;
 			return;
 		}
 		const p = this._profile;
-		const fit = `${this.detailScale}|${server.quality}|${this.lightEnabled}|${this.sparksEnabled}`;
-		if (this._dirty || Math.abs(s - this._fitted) > this._fitted * 0.03 || this._profileSeen !== p.version || (this._fittedFor !== fit && !this._view)) {
+		const fit = `${this.detailScale}|${this.lightEnabled}`;
+		// (what burns in 3D keeps its cells when the quality changes: see AnyFireServer.quality)
+		if (this._dirty || Math.abs(s - this._fitted) > this._fitted * 0.03 || this._profileSeen !== p.version || this._fittedFor !== fit || (this._fittedAt !== server.quality && !this._view)) {
 			this._dirty = false;
 			this._profileSeen = p.version;
 			this._fittedFor = fit;
+			this._fittedAt = server.quality;
 			this._refresh(server);
 		}
 		this._place.rotationOf(this.matrixWorld);
@@ -397,7 +423,10 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			this._age += steps * dt;
 			const up = p.attack <= 0 ? 1 : clamp((this._age * k) / p.attack, 0, 1);
 			this._strength = up * this.intensity;
-			if (p.duration > 0 && this._age * k >= p.duration) this.emitting = false;
+			if (p.duration > 0 && this._age * k >= p.duration) {
+				this.emitting = false;
+				if (this._server !== server) return;
+			}
 		} else this._strength = p.release <= 0 ? 0 : Math.max(0, this._strength - (steps * dt * k) / p.release);
 
 		// ---- movement of the node
@@ -414,19 +443,17 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		this._drift.lerp(past, settle(past.lengthSq() > this._drift.lengthSq() ? 30 : 6, delta));
 
 		if (!this._emitting && this._strength <= 0 && this._age <= 0) this._done = true;      // not lit yet: nothing to simulate, and no end to announce
-		if (this._done && !this._emitting && this._strength <= 0) {
+		const over = !this._emitting && this._strength <= 0;
+		if (!visible(this)) {
+			this._vanish();
 			this._lastPos.copy(pos);
+			if (over) this._finish();
 			return;
 		}
-
-		// hidden by the game: no gas, no light, no sound, and it heats nothing
-		if (!visible(this)) {
-			this._releaseVolume();
-			this._releaseCard();
-			this._hide();
-			this._emission = 0;
+		if (this._done && over) {
+			// (its last sparks are still in the air)
+			if (this._sparks && steps > 0) this._stepSparks(server, steps * dt);
 			this._lastPos.copy(pos);
-			if (!this._emitting && this._strength <= 0) this._finish();
 			return;
 		}
 
@@ -454,7 +481,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 
 		// ---- is it over?
 		if (!this._emitting && this._strength <= 0) {
-			const out = this._emission < 1e-6 * s ** 3 + 1e-9 && this._soot < 2e-4 * s ** 3;
+			const out = this._cardShare <= 0 || (this._emission < 1e-6 * s ** 3 + 1e-9 && this._soot < 2e-4 * s ** 3);
 			this._quiet = out || !awake ? this._quiet + delta : 0;
 			// asleep its gas stands still and would never be gone: a few seconds, and nobody will miss it
 			if (this._quiet > (out ? 0.4 : 3)) {
@@ -496,7 +523,11 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			if (!this._view) {
 				// (an explosion cannot wait)
 				this._view = server._acquire(this._cells, this._profile.duration > 0);
-				if (!this._view) return;
+				if (!this._view) {
+					// by then there may be less room: it measures again
+					this._dirty = true;
+					return;
+				}
 				this._dress(server);
 				this._volumeAge = 0;
 				this._volumeAlpha = this._card < 0 ? 1 : 0;
@@ -504,10 +535,12 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 				this._boxClock = 0;
 			}
 		} else if (this._card < 0) {
-			this._card = server.cards!.acquire(this, this._profile, this.shareCards && this._profile.duration <= 0 && this._velocity.lengthSq() < 1e-6);
+			this._card = server.cards!.acquire(this, this.shareCards && this._profile.duration <= 0 && this._still);
 			this._cardAge = 0;
 			this._cardAlpha = this._view ? 0 : 1;
 			this._cardReady = false;
+			// those that share a flame alternate its side
+			this._flip = this._card >= 0 && server.cards!.slot(this._card).users.length % 2 === 0 ? -1 : 1;
 		}
 		if (this._view) this._volumeAge += delta;
 		if (this._card >= 0) this._cardAge += delta;
@@ -532,6 +565,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _releaseCard(): void {
 		if (this._card >= 0) this._server?.cards?.release(this._card, this);
 		this._card = -1;
+		this._cardShare = 1;
 		this._batch?.pictures.delete(this._picture);
 		this._batch = null;
 	}
@@ -714,10 +748,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		let count = 0;
 		if (this.useColliders) {
 			inverse.invert(now);
-			for (const c of server.collidersNear(now.point(TMP.b.copy(size).multiplyScalar(0.5), new Vector3()), size.length() * 0.5)) {
-				if (count === MAX_COLLIDERS) break;
-				c._pack(inverse, d, V.collider + count++ * 20);
-			}
+			for (const c of server.collidersNear(now.point(TMP.b.copy(size).multiplyScalar(0.5), new Vector3()), size.length() * 0.5)) c._pack(inverse, d, V.collider + count++ * 20);
 		}
 		put(V.misc, count, p.lightCount, size.z > size.x ? 2 : 0, p.smokeDensity / s);
 	}
@@ -753,13 +784,12 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private _stepCard(server: AnyFireServer, steps: number, dt: number): void {
 		const cards = server.cards!;
 		const slot = cards.slot(this._card);
-		if (steps > 0 && cards.isOwner(this._card, this)) {
-			slot.params = this._packCard(server, steps, dt);
-			slot.lag = this._cardLag;
-		}
+		if (!cards.isOwner(this._card, this)) cards.uneven ||= !this._burnsLike(slot.users[0]!);
+		else if (steps > 0) this._packCard(server, slot, steps, dt);
 		const s = this.worldSize();
 		const depth = this._profile.cardDepth;
-		this._emission = slot.emission * depth * s * 0.5;
+		this._cardShare = this._emitting || !slot.users.some((f) => f._emitting) ? 1 : this._strength / Math.max(this.intensity, 1e-3);
+		this._emission = slot.emission * depth * s * 0.5 * this._cardShare;
 		this._soot = slot.soot * depth * s;
 		const t = this._target(0);
 		this._targets.length = 1;
@@ -773,10 +803,15 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		}
 	}
 
-	/** Fires that share a card alternate its side, except in the wind: they all lean the same way. */
+	/**
+	 * Fires that share a card alternate its side, except in the wind: there they all lean the same way,
+	 * that of the one that feeds it.
+	 */
 	private _mirror(server: AnyFireServer): number {
-		if (server.windy) return 1;
-		return this._card >= 0 && server.cards!.userIndex(this._card, this) % 2 === 1 ? -1 : 1;
+		const slot = server.cards!.slot(this._card);
+		if (server.windy) return slot.flip;
+		if (slot.users[0] === this) slot.flip = this._flip;
+		return this._flip;
 	}
 
 	private _cardSize(server: AnyFireServer): [number, number] {
@@ -788,8 +823,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	/** Bottom left corner of the card, relative to the node (card axes, m). */
 	private _cardOffset(server: AnyFireServer): [number, number] {
 		const [w, h] = this._cardSize(server);
-		const cards = server.cards!;
-		const lag = this._card >= 0 && !cards.isOwner(this._card, this) ? cards.slot(this._card).lag : this._cardLag;
+		const { lag } = server.cards!.slot(this._card);
 		return [w * -0.5 + lag[0], -h * this._profile.cardAnchor + lag[1]];
 	}
 
@@ -797,20 +831,21 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		return server.windAt(this._place.o, out).multiplyScalar(this._profile.windInfluence * this.windScale);
 	}
 
-	/** Fills a block as struct Card of card_common.glslinc. */
-	private _packCard(server: AnyFireServer, steps: number, dt: number): Float32Array {
+	/** Fills the block of a slot as struct Card of card_common.glslinc. */
+	private _packCard(server: AnyFireServer, slot: Slot, steps: number, dt: number): void {
 		const p = this._profile;
 		const s = this.worldSize();
 		const k = 1 / Math.sqrt(s);
 		const size = this._cardSize(server);
 		const cell = size[1] / server.cards!.size[1];
-		const right = this._cardRight(server, new Vector3());
+		const right = this._cardRight(server, new Vector3()).multiplyScalar(this._mirror(server));
 		const flat = (v: Vector3): [number, number] => [v.dot(right), v.y];
 		const moved = flat(TMP.a.subVectors(this._place.o, this._lastPos));
 		const speed = flat(this._velocity);
 		const wind = flat(this._wind(server, TMP.a));
-		let shift: [number, number] = [0, 0];
-		let snapped: [number, number] = [0, 0];
+		const shift: [number, number] = [0, 0];
+		// (it may take over the flame of another one: it starts from where that one was)
+		const snapped: [number, number] = [...slot.lag];
 		if (this._cardReady) {
 			// the card hangs back while the fire moves, and moves by whole cells (no blur)
 			const soft = settle(6, dt * steps);
@@ -823,18 +858,18 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			}
 		} else {
 			this._cardReady = true;
-			this._cardSoft = [0, 0];
+			this._cardSoft = [...snapped];
 			this._cardWalk = [0, 0];
 		}
 		this._cardAt = snapped;
-		this._cardLag = [snapped[0] - this._cardWalk[0], snapped[1] - this._cardWalk[1]];
+		slot.lag = [snapped[0] - this._cardWalk[0], snapped[1] - this._cardWalk[1]];
 		const off = this._cardOffset(server);
 		const ev = flat(this._place.turn(TMP.a.set(...p.velocity), TMP.b).divideScalar(k).addScaledVector(this._velocity, p.inheritVelocity));
 		const [ex, ey, ez] = p.emitterSize;
 		// seen from the side: a box, a cylinder and the crown of a burner are a row of flames, a ring is two
 		const shape = p.shape === 'ring' ? 2 : p.shape === 'box' || p.shape === 'cylinder' || p.shape === 'ports' ? 1 : 0;
 		const half = p.shape === 'cylinder' || p.shape === 'ring' || p.shape === 'ports' ? ex : (ex + ez) * 0.5;
-		const d = this._cardData;
+		const d = slot.params ??= new Float32Array(CARD.floats);
 		const put = (i: number, x: number, y: number, z: number, w: number) => { d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = w; };
 		put(CARD.size, size[0], size[1], cell, 1);
 		put(CARD.time, dt, server.time, this._seed, this._strength);
@@ -849,7 +884,6 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		put(CARD.emGas, p.fuel, p.temperature, p.soot, p.softness * s);
 		put(CARD.emNoise, p.noiseAmount, p.noiseScale * s, p.noiseSpeed / k, shape);
 		put(CARD.emSweep, -moved[0] / steps, -moved[1] / steps, 0, 0);
-		return d;
 	}
 
 	// ---- drawing ---------------------------------------------------------------------------------------
@@ -862,8 +896,10 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		const p = this._profile;
 		const s = this.worldSize();
 		let c = cellsFor(p, s, server.quality, this.detailScale);
-		const fit = server._detailFor(c.cells, this._view);
-		if (fit < 1) c = cellsFor(p, s, server.quality, this.detailScale * fit);
+		// (what it already has stays its own, however crowded the scene is by now)
+		if (!this._view || this._wanted.some((x, i) => x !== c.cells[i])) this._share = server._detailFor(c.cells, this._view);
+		this._wanted = c.cells;
+		if (this._share < 1) c = cellsFor(p, s, server.quality, this.detailScale * this._share);
 		if (this._view && this._cells.some((x, i) => x !== c.cells[i])) this._releaseVolume();
 		const share = p.boxShare(this._boxClock * this._k());
 		if (this._frameReady) {
@@ -934,13 +970,13 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 			c.at.copy(this._place.o);
 			c.slot = this._card;
 			c.mirror = this._mirror(server);
-			c.opacity = smoothstep(this._cardAlpha);
+			c.opacity = smoothstep(this._cardAlpha) * this._cardShare;
 			c.scale = s;
 			c.size = size;
 			c.offset = this._cardOffset(server);
 			c.centre = slot.centre;
 			c.glow = (slot.emission / (s * s)) * 12;
-			const t = this._trail(TMP.a.set(this._drift.dot(this._cardRight(server, TMP.b)), this._drift.y, 0), TMP.b.set(size[0], size[1], 1), TMP.c);
+			const t = this._trail(TMP.a.set(this._drift.dot(this._cardRight(server, TMP.b)) * c.mirror, this._drift.y, 0), TMP.b.set(size[0], size[1], 1), TMP.c);
 			c.trail = [t.x, t.y];
 			if (batch) {
 				batch.u.sunLight.value.copy(server.sun.light);
@@ -1020,7 +1056,10 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	/** The loop follows the flame: it swells and sinks a little with the light the fire gives. */
 	private _updateSound(delta: number): void {
 		const v = this._sound;
-		v.source = this.loopSound;
+		if (v.source !== this.loopSound) {
+			this._server?.sounds.silence(v);
+			v.source = this.loopSound;
+		}
 		if (v.source === null) return;
 		const p = this._profile;
 		const loud = clamp(this._field ? this._field.sparkStrength() : this._strength, 0, 1);
@@ -1139,7 +1178,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 
 	override copy(source: this, recursive?: boolean): this {
 		super.copy(source, recursive);
-		for (const k of Object.keys(ANY_FIRE_DEFAULTS)) (this as unknown as Record<string, unknown>)[k] = (source as unknown as Record<string, unknown>)[k];
+		copyProps(this, source, ANY_FIRE_DEFAULTS);
 		return this;
 	}
 }

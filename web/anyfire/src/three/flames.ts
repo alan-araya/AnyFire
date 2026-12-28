@@ -8,6 +8,7 @@ import type { BurnSpots } from '../core/burn-spots.js';
 import { AnyFireProfile, T_MAX } from '../core/profile.js';
 import type { AnyFire } from './any-fire.js';
 import { BALL_LIFE, Blast, MAX_LUMPS } from './blast.js';
+import { discard } from './registry.js';
 import type { AnyFireServer } from './server.js';
 import { Transform } from './transform.js';
 import { draw, type Node, perObject, perObjectTexture, rampTexture } from './tsl.js';
@@ -125,6 +126,7 @@ export class NoiseFlames {
 		this.ramp = rampTexture(p);
 		if (p.duration > 0 && !p.turnsWithNode && (p.shape === 'blast' || p.radialVelocity > 4)) {
 			this.lastAge = Infinity;
+			this.mesh.visible = false;
 			this.ball = new Blast({ ...NO_BLAST, ball: MAX_LUMPS }, p, new Vector3(), server.assets, this.parent);
 			return;
 		}
@@ -282,7 +284,7 @@ export class NoiseFlames {
 	}
 
 	dispose(): void {
-		this.mesh.removeFromParent();
+		discard(this.mesh);
 		this.mesh.geometry.dispose();
 		this.ball?.dispose();
 		this.ball = null;

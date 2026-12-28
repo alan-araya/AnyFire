@@ -104,14 +104,20 @@ const DEFAULT_PROFILE := "res://addons/anyfire/profiles/campfire.tres"
 
 @export_group("Parts")
 ## The light that follows the flame.
-@export var light_enabled := true
+@export var light_enabled := true:
+	set(v):
+		light_enabled = v
+		_dirty = true
 ## Multiplies the energy of that light.
 @export_range(0.0, 20.0, 0.01) var light_scale := 1.0
 ## That light may cast shadows, when the profile has them and it is one of the nearest fires
 ## (AnyFireServer.max_shadows).
 @export var shadow_enabled := true
 ## Sparks and embers in the air. The profile says how many.
-@export var sparks_enabled := true
+@export var sparks_enabled := true:
+	set(v):
+		sparks_enabled = v
+		_dirty = true
 ## Off: the fire makes no smoke.
 @export var smoke_enabled := true
 
@@ -167,6 +173,8 @@ var _volume_age := 0.0
 var _box: MeshInstance3D
 var _box_material: ShaderMaterial
 var _cells := Vector3i.ZERO
+var _wanted := Vector3i.ZERO               # what it would have with all the room it wants...
+var _share := 1.0                          # ... and the share of the detail that it got
 var _cell := 0.02
 var _box_size := Vector3.ONE
 var _full_cell := 0.02                     # the same two once the box is all open (start_size)
@@ -184,7 +192,8 @@ var _card := -1
 var _card_alpha := 0.0
 var _card_age := 0.0
 var _quad: MeshInstance3D
-var _card_lag := Vector2.ZERO
+var _card_share := 1.0                     # how much of the flame of others is its own: see _step_card
+var _flip := 1.0                           # -1: its picture is turned over
 var _card_walk := Vector2.ZERO             # metres walked by the emitter on the card's axes
 var _card_soft := Vector2.ZERO
 var _card_at := Vector2.ZERO
@@ -234,6 +243,7 @@ func _exit_tree() -> void:
 	AnyFireServer.leave(self)
 	_release_volume()
 	_release_card()
+	_emission = 0.0
 
 
 func _on_profile_changed() -> void:
@@ -411,6 +421,7 @@ func _advance(steps: int, dt: float, delta: float) -> void:
 		return
 	if _may_rest():
 		_rested += delta
+		_age += steps * dt
 		return
 	delta += _rested
 	_rested = 0.0
@@ -424,10 +435,11 @@ func _advance(steps: int, dt: float, delta: float) -> void:
 
 	# it may grow or shrink with what carries it, down to nothing (an object that pops up)
 	var scale_ := world_size()
-	if scale_ <= 0.0:
+	if scale_ <= 0.0 or global_basis.determinant() == 0.0:
 		_release_volume()
 		_release_card()
 		_show_parts(false)
+		_emission = 0.0
 		_has_last = false
 		return
 	if absf(scale_ - _fitted) > _fitted * 0.03:
@@ -444,6 +456,8 @@ func _advance(steps: int, dt: float, delta: float) -> void:
 		_strength = up * intensity
 		if profile.duration > 0.0 and _age * k >= profile.duration:
 			emitting = false
+			if not is_inside_tree():
+				return       # whoever heard it took it away
 	else:
 		_strength = 0.0 if profile.release <= 0.0 else maxf(0.0, _strength - steps * dt * k / profile.release)
 	if emitting != _was_emitting:
@@ -508,7 +522,7 @@ func _advance(steps: int, dt: float, delta: float) -> void:
 
 	# ---- is it over?
 	if not emitting and _strength <= 0.0:
-		var out := _emission < 1e-6 * pow(world_size(), 3) + 1e-9 and _soot < 2e-4 * pow(world_size(), 3)
+		var out := _card_share <= 0.0 or (_emission < 1e-6 * pow(world_size(), 3) + 1e-9 and _soot < 2e-4 * pow(world_size(), 3))
 		_quiet = _quiet + delta if out or not awake else 0.0
 		# asleep its gas stands still and would never be gone: a few seconds, and nobody will miss it
 		if _quiet > (0.4 if out else 3.0):
@@ -539,10 +553,12 @@ func _cross_fade(volume: bool, _steps: int, _dt: float, delta: float) -> void:
 			_box_clock = 0.0
 			_stats_seen = 0
 	elif _card < 0:
-		_card = _server.cards.acquire(self, share_cards and profile.duration <= 0.0 and _velocity.length_squared() < 1e-6)
+		_card = _server.cards.acquire(self, share_cards and profile.duration <= 0.0 and _still())
 		_card_age = 0.0
 		_card_alpha = 1.0 if _volume == null else 0.0
 		_card_ready = false
+		# those that share a flame alternate its side
+		_flip = -1.0 if _card >= 0 and _server.cards.slot(_card).users.size() % 2 == 0 else 1.0
 	if _volume != null:
 		_volume_age += delta
 	if _card >= 0:
@@ -582,6 +598,7 @@ func _release_card() -> void:
 	if _card >= 0 and _server != null and _server.cards != null:
 		_server.cards.release(_card, self)
 	_card = -1
+	_card_share = 1.0
 	if _quad != null:
 		_quad.visible = false
 
@@ -801,10 +818,13 @@ func _card_right() -> Vector3:
 func _step_card(steps: int, dt: float) -> void:
 	var cards := _server.cards
 	var slot := cards.slot(_card)
-	if cards.is_owner(_card, self) and steps > 0:
-		slot.params = _pack_card(steps, dt)
-		slot.lag = _card_lag
-	_emission = slot.emission * profile.card_depth * world_size() * 0.5
+	if not cards.is_owner(_card, self):
+		cards.uneven = cards.uneven or not _burns_like(slot.users[0])
+	elif steps > 0:
+		slot.params = _pack_card(slot, steps, dt)
+	# out, and there was no room for a flame of its own (see AnyFireCards._part): it fades by itself
+	_card_share = 1.0 if emitting or not slot.users.any(func(f: AnyFire) -> bool: return f.emitting) else _strength / maxf(intensity, 1e-3)
+	_emission = slot.emission * profile.card_depth * world_size() * 0.5 * _card_share
 	_soot = slot.soot * profile.card_depth * world_size()
 	_light_target.clear()
 	if slot.emission > 1e-7:
@@ -814,11 +834,25 @@ func _step_card(steps: int, dt: float) -> void:
 		_light_target.append([global_position, 0.0])
 
 
-## Fires that share a card alternate its side, except in the wind: they all lean the same way.
+## Fires that share a card alternate its side, except in the wind: there they all lean the same way,
+## that of the one that feeds it.
 func _mirror() -> float:
+	var slot := _server.cards.slot(_card)
 	if _server.windy:
-		return 1.0
-	return -1.0 if _card >= 0 and _server.cards.user_index(_card, self) % 2 == 1 else 1.0
+		return slot.flip
+	if slot.users[0] == self:
+		slot.flip = _flip
+	return _flip
+
+
+func _still() -> bool:
+	return _velocity.length_squared() < 1e-6
+
+
+## The same flame would do for both. `moving`: even if they are on the move.
+func _burns_like(o: AnyFire, moving := false) -> bool:
+	return o == self or (profile == o.profile and emitting == o.emitting and intensity == o.intensity and smoke_enabled == o.smoke_enabled and wind_scale == o.wind_scale \
+		and seed == o.seed and absf(world_size() - o.world_size()) < 0.01 * o.world_size() and (moving or (_still() and o._still())))
 
 
 func _card_size() -> Vector2:
@@ -829,10 +863,7 @@ func _card_size() -> Vector2:
 ## Bottom left corner of the card, relative to the node (card axes, m).
 func _card_offset() -> Vector2:
 	var c := _card_size()
-	var lag := _card_lag
-	if _card >= 0 and not _server.cards.is_owner(_card, self):
-		lag = _server.cards.slot(_card).lag
-	return Vector2(-c.x * 0.5, -c.y * profile.card_anchor) + lag
+	return Vector2(-c.x * 0.5, -c.y * profile.card_anchor) + _server.cards.slot(_card).lag
 
 
 func _wind() -> Vector3:
@@ -840,13 +871,13 @@ func _wind() -> Vector3:
 
 
 ## Mirrors struct Card of card_common.glslinc.
-func _pack_card(steps: int, dt: float) -> PackedFloat32Array:
+func _pack_card(slot: AnyFireCards.Slot, steps: int, dt: float) -> PackedFloat32Array:
 	var p := profile
 	var s := world_size()
 	var k := 1.0 / sqrt(s)
 	var size_ := _card_size()
 	var cell := size_.y / _server.cards.res.y
-	var right := _card_right()
+	var right := _card_right() * _mirror()
 	var flat := func(v: Vector3) -> Vector2: return Vector2(v.dot(right), v.y)
 	var moved: Vector2 = flat.call(global_position - _last_pos)
 	var vel2: Vector2 = flat.call(_velocity)
@@ -858,13 +889,14 @@ func _pack_card(steps: int, dt: float) -> PackedFloat32Array:
 	var snapped_ := ((_card_walk + _card_soft) / cell).round() * cell
 	var shift := (snapped_ - _card_at) / steps
 	if not _card_ready:
+		# (it may take over the flame of another one: it starts from where that one was)
 		_card_ready = true
-		_card_soft = Vector2.ZERO
+		_card_soft = slot.lag
 		_card_walk = Vector2.ZERO
-		snapped_ = Vector2.ZERO
+		snapped_ = slot.lag
 		shift = Vector2.ZERO
 	_card_at = snapped_
-	_card_lag = snapped_ - _card_walk
+	slot.lag = snapped_ - _card_walk
 	var off := _card_offset()
 	var ev: Vector2 = flat.call(global_basis.orthonormalized() * p.velocity / k + _velocity * p.inherit_velocity)
 	var es := p.emitter_size * s
@@ -907,9 +939,12 @@ func _pack_card(steps: int, dt: float) -> PackedFloat32Array:
 func _refresh() -> void:
 	var c := cells_for(profile, world_size(), AnyFireServer.quality, detail_scale)
 	if not _server.fallback:
-		var fit := _server.detail_for(c.cells, _volume)
-		if fit < 1.0:
-			c = cells_for(profile, world_size(), AnyFireServer.quality, detail_scale * fit)
+		# (what it already has stays its own, however crowded the scene is by now)
+		if _volume == null or _wanted != c.cells:
+			_share = _server.detail_for(c.cells, _volume)
+		_wanted = c.cells
+		if _share < 1.0:
+			c = cells_for(profile, world_size(), AnyFireServer.quality, detail_scale * _share)
 	if _volume != null and _cells != c.cells:
 		_release_volume()
 	_full_cell = c.cell
@@ -1091,10 +1126,10 @@ func _draw(awake: bool) -> void:
 		if ready_ and _quad.material_override != _server.cards.material(profile):
 			_quad.material_override = _server.cards.material(profile)
 		_quad.global_position = global_position
-		_quad.set_instance_shader_parameter("card", Vector4(_card, mir, smoothstep(0.0, 1.0, _card_alpha), s))
+		_quad.set_instance_shader_parameter("card", Vector4(_card, mir, smoothstep(0.0, 1.0, _card_alpha) * _card_share, s))
 		_quad.set_instance_shader_parameter("frame", Vector4(size_.x, size_.y, off.x, off.y))
 		_quad.set_instance_shader_parameter("glow", Vector4(slot.centre.x, slot.centre.y, slot.emission / (s * s) * 12.0, 0.0))
-		var way := _trail(Vector3(_drift.dot(_card_right()), _drift.y, 0.0), Vector3(size_.x, size_.y, 1.0))
+		var way := _trail(Vector3(_drift.dot(_card_right()) * mir, _drift.y, 0.0), Vector3(size_.x, size_.y, 1.0))
 		_quad.set_instance_shader_parameter("trail", Vector4(way.x, way.y, 0.0, 0.0))
 		if tick or _card_age < 0.1:
 			var cm := _server.cards.material(profile)
@@ -1135,6 +1170,9 @@ func _view_pixels() -> Vector2:
 
 ## The loop follows the flame: it swells and sinks a little with the light the fire gives.
 func _update_sound(delta: float) -> void:
+	if _player != null and _player.stream != loop_sound:
+		_player.queue_free()
+		_player = null
 	if loop_sound == null or Engine.is_editor_hint():
 		return
 	var loud := clampf(_strength if burn_field == null else burn_field.spark_strength(), 0.0, 1.0)

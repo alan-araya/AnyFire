@@ -229,6 +229,8 @@ func lut() -> ImageTexture:
 		else:
 			var key := tint.to_html() if palette == Palette.TINTED else "blackbody"
 			if not _ramps.has(key):
+				if _ramps.size() >= 64:
+					_ramps.erase(_ramps.keys()[0])      # a game may change the colour of its fires all the time
 				_ramps[key] = _build_lut()
 			_lut = _ramps[key]
 	return _lut

@@ -3,6 +3,7 @@ import { AdditiveBlending, DataTexture, DoubleSide, FloatType, InstancedBufferGe
 import { cameraPosition, cameraProjectionMatrix, cameraViewMatrix, float, instanceIndex, ivec2, positionGeometry, screenSize, select, texture, textureLoad, uv, varying, vec4 } from 'three/tsl';
 import { SPARKS_PER_ROW, type SparkPool } from '../core/sparks.js';
 import { CpuSparks } from '../core/sparks-cpu.js';
+import { discard } from './registry.js';
 import { draw, wrapTexture, type Node } from './tsl.js';
 
 export class SparkView {
@@ -38,6 +39,7 @@ export class SparkView {
 		this.mesh = new Mesh(g, material);
 		this.mesh.name = 'AnyFire sparks';
 		this.mesh.frustumCulled = false;
+		this.mesh.raycast = () => {};
 		this.mesh.visible = false;
 		this.mesh.renderOrder = 1;
 		parent.add(this.mesh);
@@ -53,7 +55,7 @@ export class SparkView {
 	}
 
 	dispose(): void {
-		this.mesh.removeFromParent();
+		discard(this.mesh);
 		this.mesh.geometry.dispose();
 		this.mesh.material.dispose();
 		this.sent?.dispose();

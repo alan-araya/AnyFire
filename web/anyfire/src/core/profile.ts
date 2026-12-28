@@ -41,6 +41,12 @@ export function blackbody(kelvin: number): [number, number, number] {
 
 /** The ramps take a few milliseconds to integrate and most fires use the same one. */
 const ramps = new Map<string, Float32Array>();
+/** Keeps the last ones: a game may change the colour of its fires all the time. */
+export function remember<T>(map: Map<string, T>, key: string, value: T): T {
+	if (map.size >= 64) map.delete(map.keys().next().value!);
+	map.set(key, value);
+	return value;
+}
 const builtIn = new Map<string, AnyFireProfile>();
 
 /** What a profile can be made from: a profile, the name of a built-in one, or just its fields. */
@@ -186,7 +192,7 @@ export class AnyFireProfile {
 		if (!data) {
 			data = new Float32Array(LUT_SIZE * 4);
 			for (let i = 0; i < LUT_SIZE; i++) data.set([...this.ramp((i / (LUT_SIZE - 1)) * T_MAX), 1], i * 4);
-			ramps.set(key, data);
+			remember(ramps, key, data);
 		}
 		return data;
 	}

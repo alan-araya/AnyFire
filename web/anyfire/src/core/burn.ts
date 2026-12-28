@@ -143,7 +143,7 @@ export interface BurnReport {
 export class BurnSim {
 	/** r heat (1: catches fire) · g burning · b consumed · a surface. */
 	readonly field: GPUTexture;
-	private readonly gpu: Gpu;
+	readonly gpu: Gpu;
 	private readonly cells: Int3;
 	private readonly surface: GPUTexture;
 	private readonly next: GPUTexture;
@@ -202,6 +202,8 @@ export class BurnSim {
 
 	dispose(): void {
 		this.epoch++;
+		// (a step that uses them may be recorded and not sent yet)
+		if (this.gpu.alive) this.gpu.submit();
 		for (const t of [this.field, this.next, this.none, this.surface]) t.destroy();
 		this.stats.destroy();
 	}

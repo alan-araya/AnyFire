@@ -6,7 +6,7 @@ import { Blast, BLAST_LIFE, countsOf } from './blast.js';
 import type { FireLight } from './lights.js';
 import { Scorch, Shockwave } from './marks.js';
 import type { Hit } from './physics.js';
-import { type Joined, register } from './registry.js';
+import { copyProps, discard, type Joined, register } from './registry.js';
 import type { AnyFireServer } from './server.js';
 import { rampTexture } from './tsl.js';
 
@@ -70,8 +70,10 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 	private mark: Scorch | null = null;
 	private shock: Shockwave | null = null;
 	/** The fires on the ground: when each is lit and when it goes out. */
-	private readonly left = new Map<AnyFire, [number, number]>();
+	private readonly left = new Map<AnyFire, { from: number; to: number; lit: boolean }>();
 	private played = false;
+	/** It was taken out of the scene half way. */
+	private cut = false;
 
 	constructor(options: Partial<AnyFireExplosionProps> & { profile?: ProfileSource } = {}) {
 		super();
@@ -92,6 +94,7 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 		if (!server) {
 			// it is not part of the scene yet: it goes off as soon as it is
 			this.autoplay = true;
+			this.played = false;
 			return;
 		}
 		this.parts(server);
@@ -163,7 +166,7 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 			f.position.copy(hit.point);
 			f.addEventListener('finished', () => { this.left.delete(f); });
 			server.root.add(f);
-			this.left.set(f, [rand(0.25, 0.7) * Math.sqrt(size), this.groundFireLife * (i === 0 ? 1 : rand(0.45, 0.95))]);
+			this.left.set(f, { from: rand(0.25, 0.7) * Math.sqrt(size), to: this.groundFireLife * (i === 0 ? 1 : rand(0.45, 0.95)), lit: false });
 		}
 	}
 
@@ -189,25 +192,34 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 		if (this.clock < 0) return;
 		this.clock += delta;
 		this.show(server, this.clock);
-		if (this.burns && this.fireballOver && !this.left.size) {
-			this.burns = false;
-			this.dispatchEvent({ type: 'finished' });
-		}
+		if (this.burns && this.fireballOver && !this.left.size) this.burnOut();
 		const whole = Math.max(this.marked ? this.scorchLife : 0, this._blast ? BLAST_LIFE * Math.sqrt(this.size) : 0);
-		if (!this.burns && this.clock > whole) {
-			this.clock = -1;
-			this._blast?.hide();
-			if (this.freeWhenFinished) this.dispose();
-		}
+		if (!this.burns && this.clock > whole) this.end();
+	}
+
+	private burnOut(): void {
+		this.burns = false;
+		this.dispatchEvent({ type: 'finished' });
+	}
+
+	private end(): void {
+		this.clock = -1;
+		this._blast?.hide();
+		if (this.freeWhenFinished) this.dispose();
 	}
 
 	private show(server: AnyFireServer, t: number): void {
 		const { size } = this;
-		for (const [f, [from, to]] of this.left) {
-			const burns = t >= from && t < to;
+		for (const [f, life] of this.left) {
+			const burns = t >= life.from && t < life.to;
 			// it dies down before it goes out
-			if (burns) f.intensity = clamp((to - t) / 1.5, 0.35, 1);
+			if (burns) f.intensity = clamp((life.to - t) / 1.5, 0.35, 1);
 			if (burns !== f.emitting) f.emitting = burns;
+			life.lit ||= burns;
+			// too short a life to be lit at all: there will be no end to wait for
+			if (t < life.to || life.lit) continue;
+			this.left.delete(f);
+			f.dispose();
 		}
 		const at = this.where();
 		const shock = this.shock!;
@@ -269,16 +281,22 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 	_enter(server: AnyFireServer): void {
 		this._server = server;
 		server._join(this);
-		if (this.mark) server.root.add(this.mark, this.shock!);
 		if (this.autoplay && !this.played) this.explode();
+		else if (this.cut) {
+			// its pieces are gone: it is over
+			this.fire.extinguish();
+			if (this.burns) this.burnOut();
+			this.end();
+		}
+		this.cut = false;
 	}
 
 	/** @internal */
 	_leave(): void {
 		for (const f of this.left.keys()) f.dispose();
 		this.left.clear();
-		this.mark?.removeFromParent();
-		this.shock?.removeFromParent();
+		if (this.mark) discard(this.mark);
+		if (this.shock) discard(this.shock);
 		if (this._blast) {
 			this._server?.lights.release(this._blast.light);
 			this._blast.dispose();
@@ -286,6 +304,7 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 		}
 		this.mark = null;
 		this.shock = null;
+		this.cut = this.clock >= 0;
 		this.clock = -1;
 		this._server?._part(this);
 		this._server = null;
@@ -295,5 +314,15 @@ export class AnyFireExplosion extends Object3D<AnyFireExplosionEvents> implement
 		this.removeFromParent();
 		if (this._server) this._leave();
 		this.fire.dispose();
+	}
+
+	override copy(source: this, recursive = true): this {
+		super.copy(source, false);
+		copyProps(this, source, ANY_FIRE_EXPLOSION_DEFAULTS);
+		this.sounds = source.sounds && [...source.sounds];
+		this.fire.copy(source.fire, false);
+		this.fire.emitting = false;
+		if (recursive) for (const c of source.children) if (c !== source.fire) this.add(c.clone());
+		return this;
 	}
 }

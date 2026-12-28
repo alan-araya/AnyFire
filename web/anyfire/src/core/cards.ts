@@ -72,13 +72,30 @@ export class CardSim {
 		this.version++;
 	}
 
+	/** Copies fires to other layers, as they burn: [from, to] each. */
+	copy(pairs: readonly (readonly [number, number])[], max: number): void {
+		const last = Math.max(...pairs.map(([, to]) => to));
+		if (last >= this.capacity) this.grow(this.room(last + 1, max));
+		for (const [from, to] of pairs) {
+			for (const n of ['gas', 'vel', 'prs'] as const) {
+				const texture = this.tex[n]!;
+				this.gpu.commands().copyTextureToTexture({ texture, origin: [0, 0, from] }, { texture, origin: [0, 0, to] }, [this.size[0], this.size[1], 1]);
+			}
+		}
+	}
+
+	/** Layers to make when `layers` are needed. */
+	private room(layers: number, max: number): number {
+		return Math.max(START, Math.min(Math.max(this.capacity * 2, layers), Math.max(max, layers)));
+	}
+
 	/**
 	 * Runs `steps` steps of the first `layers` fires. `data`: one CARD block each (generated/layout.ts).
 	 * `fresh`: layers that change hands and start empty. `report` gets four numbers per layer a few
 	 * frames later: emission, its centre times the emission, soot.
 	 */
 	step(data: Float32Array, layers: number, steps: number, fresh: readonly number[], sweeps: number, max: number, report: (stats: Float32Array) => void): void {
-		if (layers > this.capacity) this.grow(Math.max(START, Math.min(Math.max(this.capacity * 2, layers), Math.max(max, layers))));
+		if (layers > this.capacity) this.grow(this.room(layers, max));
 		const { gpu, passes: p } = this;
 		for (const l of fresh) for (const n of ['gas', 'vel', 'prs'] as const) gpu.clear(this.tex[n]!, l);
 		gpu.device.queue.writeBuffer(this.params!, 0, data as Float32Array<ArrayBuffer>, 0, layers * CARD.floats);

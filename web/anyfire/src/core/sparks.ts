@@ -44,11 +44,16 @@ export abstract class Sparks {
 		const range: SparkRange = { first: at, count, phase: 0, cycle: Math.floor(Math.random() * 65536), idle: 0 };
 		this.ranges.splice(place, 0, range);
 		this.measure();
+		this.forget(range);
+		return range;
+	}
+
+	/** Nothing of what that stretch had is drawn any more. */
+	private forget(range: SparkRange): void {
 		const p = new Float32Array(SPARKS.floats);
-		p.set([count, at, 0, 1], SPARKS.range);
+		p.set([range.count, range.first, 0, 1], SPARKS.range);
 		p[SPARKS.birth + 3] = 1;
 		this.run(range, p, null);
-		return range;
 	}
 
 	give(range: SparkRange): void {
@@ -56,6 +61,7 @@ export abstract class Sparks {
 		if (i < 0) return;
 		this.ranges.splice(i, 1);
 		this.measure();
+		if (range.first < this.top) this.forget(range);
 	}
 
 	private measure(): void {

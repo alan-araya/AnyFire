@@ -40,7 +40,8 @@ function nodes(vanish: boolean, source: Source): CharNodes {
 	const lit = 'roughness' in source;
 	// a material with nodes of its own keeps them, and shares nothing
 	const own = OWN.some((n) => source[n]);
-	const key = `${vanish}|${colours}|${lit}|${own ? source.uuid : ''}`;
+	const glows = 'emissive' in source;
+	const key = `${vanish}|${colours}|${lit}|${glows}|${own ? source.uuid : ''}`;
 	const old = sets.get(key);
 	if (old) return old;
 	const of = (first: unknown, get: (l: Look) => unknown): Node => perObject(first, (o) => get(looks.get(o) ?? COLD));
@@ -59,7 +60,7 @@ function nodes(vanish: boolean, source: Source): CharNodes {
 	const base: Node = colours ? plain.mul(vertexColor()) : plain;
 	const rough: Node = source['roughnessNode'] ?? (lit ? materialRoughness : 1);
 	const metal: Node = source['metalnessNode'] ?? (lit ? materialMetalness : 0);
-	const light: Node = source['emissiveNode'] ?? ('emissive' in source ? materialEmissive : null);
+	const light: Node = source['emissiveNode'] ?? (glows ? materialEmissive : null);
 	const place0: Node = source['positionNode'] ?? positionLocal;
 	const gone = vanish ? 1 : 0;
 	const look: Node = (Fn as Node)(() => {
@@ -81,6 +82,9 @@ function nodes(vanish: boolean, source: Source): CharNodes {
 }
 
 const copies = new WeakMap<Material, Map<boolean, Material>>();
+/** What each copy was made from. */
+const origins = new WeakMap<Material, Material>();
+const plain = (m: Material): Material => origins.get(m) ?? m;
 
 /** A copy of a material that knows how to burn. Meshes with the same material share it. */
 function burning(source: Material, vanish: boolean, renderer: WebGPURenderer): Material {
@@ -106,25 +110,28 @@ function burning(source: Material, vanish: boolean, renderer: WebGPURenderer): M
 		m.positionNode = n.position;
 	}
 	both.set(vanish, m);
+	origins.set(m, source);
 	return m;
 }
 
 export interface Charred {
 	mesh: Mesh;
 	before: Material | Material[];
+	after: Material | Material[];
 }
 
 /** Makes a mesh burn in a field. `toField`: from the mesh to the field (0..1). */
 export function char(mesh: Mesh, state: CharState, toField: Matrix4, vanish: boolean, renderer: WebGPURenderer): Charred {
-	const before = mesh.material;
+	// (a clone of an object that was burning comes with the materials of the fire)
+	const before = Array.isArray(mesh.material) ? mesh.material.map(plain) : plain(mesh.material);
 	looks.set(mesh, { state, toField });
-	mesh.material = Array.isArray(before) ? before.map((m) => burning(m, vanish, renderer)) : burning(before, vanish, renderer);
-	return { mesh, before };
+	const after = mesh.material = Array.isArray(before) ? before.map((m) => burning(m, vanish, renderer)) : burning(before, vanish, renderer);
+	return { mesh, before, after };
 }
 
-/** Gives a mesh its own material back. */
-export function unchar({ mesh, before }: Charred): void {
+/** Gives a mesh its own material back, unless somebody gave it another one meanwhile. */
+export function unchar({ mesh, before, after }: Charred): void {
 	looks.delete(mesh);
-	mesh.material = before;
+	if (mesh.material === after) mesh.material = before;
 }
 

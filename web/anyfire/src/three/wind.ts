@@ -1,6 +1,6 @@
 import { Object3D, Vector3 } from 'three';
 import { ANY_FIRE_WIND_DEFAULTS, type AnyFireWindProps } from '../generated/nodes.js';
-import { type Joined, register, visible } from './registry.js';
+import { copyProps, type Joined, register, visible } from './registry.js';
 import type { AnyFireServer } from './server.js';
 
 const dir = new Vector3();
@@ -52,5 +52,11 @@ export class AnyFireWind extends Object3D implements Joined {
 		const g = 0.5 * Math.sin(t) + 0.3 * Math.sin(t * 2.17 + 1.3) + 0.2 * Math.sin(t * 4.31 + 4.1);
 		side.crossVectors(dir, UP).multiplyScalar(0.3 * Math.sin(t * 0.73 + 2) * this.gusts);
 		return out.addScaledVector(dir, Math.max(0, 1 + g * this.gusts) * this.strength * fall).addScaledVector(side, this.strength * fall);
+	}
+
+	override copy(source: this, recursive?: boolean): this {
+		super.copy(source, recursive);
+		copyProps(this, source, ANY_FIRE_WIND_DEFAULTS);
+		return this;
 	}
 }

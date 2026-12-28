@@ -43,14 +43,14 @@ class Voice {
 		this.source.connect(this.filter).connect(this.gain).connect(this.panner).connect(out);
 		this.source.onended = () => { this.done = true; };
 		if (loop) {
-			// The file has a bit more of the loop at each end. Whatever the delay of the codec, what repeats
-			// is a whole period of continuous sound: no click.
-			const extra = info?.loop ?? 0;
+			// Our files have a bit more of the loop at each end. Whatever the delay of the codec, what
+			// repeats is a whole period of continuous sound: no click. Any other file repeats whole.
+			const from = info ? (info.loop ?? 0) + 0.03 : 0;
 			const length = info?.seconds ?? buffer.duration;
 			this.source.loop = true;
-			this.source.loopStart = extra + 0.03;
-			this.source.loopEnd = extra + 0.03 + length;
-			this.source.start(0, extra + 0.03 + Math.random() * length);
+			this.source.loopStart = from;
+			this.source.loopEnd = from + length;
+			this.source.start(0, from + Math.random() * length);
 		} else this.source.start();
 	}
 
@@ -80,7 +80,10 @@ export class Sounds {
 	maxVoices = 12;
 
 	private listener: AudioListener | null = null;
+	/** Everything goes through it: the volume of the fires, apart from that of the game. */
+	private bus: GainNode | null = null;
 	private readonly own: boolean;
+	private readonly playing = new Set<FireSound>();
 	/** Loops heard now. */
 	voices = 0;
 	private readonly assets: Assets;
@@ -100,12 +103,22 @@ export class Sounds {
 	get volume(): number { return this.level; }
 	set volume(v: number) {
 		this.level = v;
-		if (this.own) this.listener?.setMasterVolume(v);
+		if (this.bus) this.bus.gain.value = v;
 	}
 
 	/** Off: nothing is loaded and nothing is heard. */
 	get enabled(): boolean { return this.on; }
-	set enabled(v: boolean) { this.on = v; }
+	set enabled(v: boolean) {
+		this.on = v;
+		if (!v) this.hush();
+	}
+
+	private hush(): void {
+		for (const s of [...this.playing]) this.silence(s);
+		if (this.listener) for (const { voice } of this.shots) voice.stop(this.listener.context.currentTime);
+		this.shots.length = 0;
+		this.voices = 0;
+	}
 
 	/**
 	 * @internal The server opens it while the game loads: it takes the browser some 50 ms. Browsers only
@@ -113,9 +126,11 @@ export class Sounds {
 	 */
 	open(camera: Camera): AudioListener | null {
 		if (!this.on || typeof AudioContext === 'undefined') return null;
-		if (!this.listener) {
-			this.listener = new AudioListener();
-			this.listener.setMasterVolume(this.level);
+		this.listener ??= new AudioListener();
+		if (!this.bus) {
+			this.bus = this.listener.context.createGain();
+			this.bus.gain.value = this.level;
+			this.bus.connect(this.listener.getInput());
 		}
 		if (this.own && this.listener.parent !== camera) camera.add(this.listener);
 		if (this.listener.context.state === 'suspended') {
@@ -165,7 +180,7 @@ export class Sounds {
 		const at = { position: position.clone(), volume: o.volume ?? 1, pitch: o.pitch ?? 1, near: o.near ?? 4, far: o.far ?? 60 };
 		const context = listener.context as AudioContext;
 		void this.load(name, context).then((buffer) => {
-			if (buffer) this.shots.push({ voice: new Voice(context, listener.getInput(), buffer, undefined, false), at });
+			if (buffer && this.on && this.bus) this.shots.push({ voice: new Voice(context, this.bus, buffer, undefined, false), at });
 		});
 	}
 
@@ -176,7 +191,8 @@ export class Sounds {
 		const listener = this.open(camera);
 		if (!listener) return;
 		const context = listener.context as AudioContext;
-		ear.setFromMatrixPosition(camera.matrixWorld);
+		listener.updateWorldMatrix(true, false);
+		ear.setFromMatrixPosition(listener.matrixWorld);
 		const pace = MathUtils.clamp(rate, 0.25, 4) ** 0.5;
 		for (let i = this.shots.length - 1; i >= 0; i--) {
 			const { voice, at } = this.shots[i]!;
@@ -200,7 +216,8 @@ export class Sounds {
 					void this.load(name, context).then((b) => ready.set(url, b));
 				}
 				if (!buffer) continue;
-				s.voice = new Voice(context, listener.getInput(), buffer, (SOUNDS as Record<string, SoundInfo>)[name], true);
+				s.voice = new Voice(context, this.bus!, buffer, (SOUNDS as Record<string, SoundInfo>)[name], true);
+				this.playing.add(s);
 			}
 			s.voice.set(s, ear, context.currentTime, pace);
 			this.voices++;
@@ -210,14 +227,16 @@ export class Sounds {
 	silence(s: FireSound): void {
 		if (s.voice && this.listener) s.voice.stop(this.listener.context.currentTime);
 		s.voice = null;
+		this.playing.delete(s);
 	}
-
 
 	dispose(): void {
 		removeEventListener('pointerdown', this.wake);
 		removeEventListener('keydown', this.wake);
-		for (const { voice } of this.shots) voice.panner.disconnect();
-		this.shots.length = 0;
+		this.on = false;
+		this.hush();
+		this.bus?.disconnect();
+		this.bus = null;
 		if (this.own) this.listener?.removeFromParent();
 		this.listener = null;
 	}

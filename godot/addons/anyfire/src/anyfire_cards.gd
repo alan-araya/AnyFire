@@ -16,7 +16,6 @@ static var max_cards := 48
 
 class Slot:
 	var users: Array[AnyFire] = []
-	var key := ""
 	var shared := false
 	var params := PackedFloat32Array()
 	var emission := 0.0
@@ -24,14 +23,22 @@ class Slot:
 	var soot := 0.0
 	## how far the card hangs from the fire (m), set by the owner
 	var lag := Vector2.ZERO
+	## -1: simulated as in a mirror. Set by the owner
+	var flip := 1.0
 	var fresh := true
+	## what was measured before this step was of whoever had the slot then
+	var since := 0
 
 
 var gpu: AnyFireGpu
 var res: Vector2i
+## Somebody no longer burns like the fire whose flame it shares.
+var uneven := false
 var gas := Texture2DArrayRD.new()
 
 var _slots: Array[Slot] = []
+var _copies: Array[Vector2i] = []       # slots that start as a copy of another one: (from, to)
+var _clock := 0
 var _capacity := 0
 var _tex := {}
 var _params: RID
@@ -62,34 +69,75 @@ func megabytes() -> float:
 # ---- slots -------------------------------------------------------------------------------
 
 func acquire(f: AnyFire, may_share: bool) -> int:
-	var key := "%d|%.3f|%.2f" % [f.profile.get_instance_id(), f.world_size(), f.intensity]
-	var free := -1
 	var same: Array[int] = []
 	for i in _slots.size():
 		var s := _slots[i]
-		if s.users.is_empty():
-			if free < 0:
-				free = i
-		elif s.key == key and s.shared:
+		if s.shared and not s.users.is_empty() and f._burns_like(s.users[0], not may_share):
 			same.append(i)
-	var full := free < 0 and _slots.size() >= max_cards
-	if (may_share and same.size() >= VARIANTS) or (full and not same.is_empty()):
+	var free := -1 if may_share and same.size() >= VARIANTS else _free()
+	if free < 0 and not same.is_empty():
 		same.sort_custom(func(a: int, b: int) -> bool: return _slots[a].users.size() < _slots[b].users.size())
 		_slots[same[0]].users.append(f)
 		return same[0]
-	if full:
-		return -1
-	if free < 0:
-		free = _slots.size()
-		_slots.append(Slot.new())
-	var slot := _slots[free]
-	slot.users = [f]
-	slot.key = key
-	slot.shared = may_share
-	slot.fresh = true
-	slot.emission = 0.0
-	slot.params = PackedFloat32Array()
+	if free >= 0:
+		var slot := Slot.new()
+		slot.users = [f]
+		slot.shared = may_share
+		slot.since = _clock + 1
+		_slots[free] = slot
 	return free
+
+
+## A slot that nobody uses. -1: there is none, and there may not be more.
+func _free() -> int:
+	for i in _slots.size():
+		if _slots[i].users.is_empty():
+			return i
+	if _slots.size() >= max_cards:
+		return -1
+	_slots.append(Slot.new())
+	return _slots.size() - 1
+
+
+## Fires that shared a flame and no longer burn alike part ways: one was put out, dimmed, picked up...
+## Each kind goes on with a copy of the flame that they had.
+func _part() -> void:
+	uneven = false
+	for i in range(_slots.size() - 1, -1, -1):
+		var s := _slots[i]
+		if s.users.size() < 2 or s.users.all(func(f: AnyFire) -> bool: return f._burns_like(s.users[0])):
+			continue
+		var kinds: Array[Array] = []
+		for f in s.users:
+			var found := false
+			for kind in kinds:
+				if f._burns_like(kind[0]):
+					kind.append(f)
+					found = true
+					break
+			if not found:
+				kinds.append([f])
+		kinds.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+		for kind: Array in kinds.slice(1):
+			var to := _free()
+			if to < 0:
+				break
+			var n := Slot.new()
+			n.users.assign(kind)
+			n.shared = s.shared
+			n.params = s.params.duplicate()
+			n.emission = s.emission
+			n.centre = s.centre
+			n.soot = s.soot
+			n.lag = s.lag
+			n.flip = s.flip
+			n.fresh = s.fresh
+			n.since = _clock + 1
+			_slots[to] = n
+			for f: AnyFire in kind:
+				s.users.erase(f)
+				f._card = to
+			_copies.append(Vector2i(i, to))
 
 
 func release(i: int, f: AnyFire) -> void:
@@ -102,10 +150,6 @@ func is_owner(i: int, f: AnyFire) -> bool:
 	return not _slots[i].users.is_empty() and _slots[i].users[0] == f
 
 
-func user_index(i: int, f: AnyFire) -> int:
-	return _slots[i].users.find(f)
-
-
 func slot(i: int) -> Slot:
 	return _slots[i]
 
@@ -113,6 +157,11 @@ func slot(i: int) -> Slot:
 ## One material per profile: identical fires are drawn in a single batch.
 func material(p: AnyFireProfile) -> ShaderMaterial:
 	if not _materials.has(p):
+		if _materials.size() >= 64:
+			# a game may make a profile for every fire that it lights
+			for old: AnyFireProfile in _materials.keys():
+				if not _slots.any(func(s: Slot) -> bool: return not s.users.is_empty() and s.users[0].profile == old):
+					_materials.erase(old)
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://addons/anyfire/shaders/anyfire_card.gdshader")
 		m.set_shader_parameter("gas", gas)
@@ -124,12 +173,18 @@ func material(p: AnyFireProfile) -> ShaderMaterial:
 
 ## Main thread, once per frame: sends the parameters and runs the steps.
 func flush(steps: int, dt: float, time: float) -> void:
+	if uneven:
+		_part()
+	if not _copies.is_empty():
+		RenderingServer.call_on_render_thread(_copy.bind(_copies, _epoch))
+		_copies = []
 	var top := 0
 	for i in _slots.size():
 		if not _slots[i].users.is_empty():
 			top = i + 1
 	if top == 0 or steps == 0:
 		return
+	_clock += 1
 	var data := PackedFloat32Array()
 	var fresh := PackedInt32Array()
 	var idle := PackedFloat32Array()
@@ -143,7 +198,7 @@ func flush(steps: int, dt: float, time: float) -> void:
 			s.fresh = false
 			fresh.append(i)
 		data.append_array(s.params)
-	RenderingServer.call_on_render_thread(_step.bind(data.to_byte_array(), top, steps, fresh, AnyFireServer.PRESSURE_SWEEPS[AnyFireServer.quality] + 2, _epoch))
+	RenderingServer.call_on_render_thread(_step.bind(data.to_byte_array(), top, steps, fresh, AnyFireServer.PRESSURE_SWEEPS[AnyFireServer.quality] + 2, _epoch, _clock))
 
 
 func _create(capacity: int) -> void:
@@ -182,12 +237,33 @@ func _create(capacity: int) -> void:
 	}
 
 
+## Layers to make when `layers` are needed.
+func _room(layers: int) -> int:
+	return maxi(START, mini(maxi(_capacity * 2, layers), maxi(max_cards, layers)))
+
+
+## Render thread: copies fires to other layers, as they burn.
+func _copy(pairs: Array[Vector2i], epoch: int) -> void:
+	if epoch != _epoch or not gpu.ok:
+		return
+	for p in pairs:
+		if p.y >= _capacity:
+			_create(_room(p.y + 1))
+	var size := Vector3(res.x, res.y, 1)
+	for p in pairs:
+		# a texture is not copied straight into itself: through another one, that is free between two steps
+		for k: Array in [["gas", "next"], ["vel", "moved"]]:
+			gpu.rd.texture_copy(_tex[k[0]], _tex[k[1]], Vector3.ZERO, Vector3.ZERO, size, 0, 0, p.x, p.y)
+			gpu.rd.texture_copy(_tex[k[1]], _tex[k[0]], Vector3.ZERO, Vector3.ZERO, size, 0, 0, p.y, p.y)
+		gpu.clear(_tex.prs, p.y)
+
+
 ## Render thread.
-func _step(data: PackedByteArray, layers: int, steps: int, fresh: PackedInt32Array, sweeps: int, epoch: int) -> void:
+func _step(data: PackedByteArray, layers: int, steps: int, fresh: PackedInt32Array, sweeps: int, epoch: int, clock: int) -> void:
 	if epoch != _epoch or not gpu.ok:
 		return
 	if layers > _capacity:
-		_create(maxi(START, mini(maxi(_capacity * 2, layers), maxi(max_cards, layers))))
+		_create(_room(layers))
 	var rd := gpu.rd
 	rd.capture_timestamp("anyfire:cards")
 	for l in fresh:
@@ -211,11 +287,11 @@ func _step(data: PackedByteArray, layers: int, steps: int, fresh: PackedInt32Arr
 	if not _pending:
 		_pending = true
 		gpu.run(_passes.stats)
-		rd.buffer_get_data_async(_stats, _on_stats.bind(epoch))
+		rd.buffer_get_data_async(_stats, _on_stats.bind(epoch, clock))
 	rd.capture_timestamp("anyfire:cards_end")
 
 
-func _on_stats(bytes: PackedByteArray, epoch: int) -> void:
+func _on_stats(bytes: PackedByteArray, epoch: int, clock: int) -> void:
 	_pending = false
 	if epoch != _epoch:
 		return
@@ -223,6 +299,8 @@ func _on_stats(bytes: PackedByteArray, epoch: int) -> void:
 	@warning_ignore("integer_division")
 	for i in mini(_slots.size(), f.size() / 4):
 		var s := _slots[i]
+		if clock < s.since:
+			continue
 		s.emission = f[i * 4]
 		if s.emission > 1e-7:
 			s.centre = Vector2(f[i * 4 + 1], f[i * 4 + 2]) / s.emission

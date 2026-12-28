@@ -8,14 +8,16 @@ import type { Gpu } from '../core/gpu.js';
 import { AnyFireProfile, T_MAX } from '../core/profile.js';
 import { CARD } from '../generated/layout.js';
 import type { AnyFire } from './any-fire.js';
+import { discard } from './registry.js';
 import { draw, premultiplied, rampTexture, sceneViewZ, wrapTexture, type Node } from './tsl.js';
 
 /** Independent simulations per profile before still fires start sharing. */
 const VARIANTS = 4;
+/** Batches that stay ready although no fire uses them now. */
+const KEEP = 24;
 
 export class Slot {
 	users: AnyFire[] = [];
-	key = '';
 	shared = false;
 	params: Float32Array | null = null;
 	emission = 0;
@@ -23,7 +25,11 @@ export class Slot {
 	soot = 0;
 	/** How far the card hangs from the fire (m), set by the owner. */
 	lag: [number, number] = [0, 0];
+	/** -1: simulated as in a mirror. Set by the owner. */
+	flip = 1;
 	fresh = true;
+	/** What was measured before this step was of whoever had the slot then. */
+	since = 0;
 }
 
 /** What a fire tells its batch about its card. */
@@ -54,6 +60,8 @@ export class Batch {
 		reveal: uniform(0),
 	};
 	version = -1;
+	/** Frames without a fire of this profile. */
+	idle = 0;
 	private ramp: Node;
 	private room = 0;
 	private order: number[] = [];
@@ -67,6 +75,7 @@ export class Batch {
 		this.mesh = new Mesh(new InstancedBufferGeometry(), material);
 		this.mesh.name = 'AnyFire cards';
 		this.mesh.frustumCulled = false;
+		this.mesh.raycast = () => {};
 		this.resize(16);
 		const at: Node = attribute('cardAt', 'vec3');
 		const card: Node = attribute('card', 'vec4');
@@ -148,7 +157,7 @@ export class Batch {
 	}
 
 	dispose(): void {
-		this.mesh.removeFromParent();
+		discard(this.mesh);
 		this.mesh.geometry.dispose();
 		this.mesh.material.dispose();
 	}
@@ -157,10 +166,15 @@ export class Batch {
 export class Cards {
 	readonly sim: CardSim;
 	readonly size: readonly [number, number];
+	/** Somebody no longer burns like the fire whose flame it shares. */
+	uneven = false;
 	/** Most cards simulated at once. Beyond it, fires share a slot even if they move. */
 	max = 48;
 
 	private readonly slots: Slot[] = [];
+	/** Slots that start as a copy of another one: [from, to]. */
+	private readonly copies: [number, number][] = [];
+	private clock = 0;
 	private readonly batches = new Map<AnyFireProfile, Batch>();
 	private readonly parent: Object3D;
 	private gas: Node = null;
@@ -179,23 +193,50 @@ export class Cards {
 
 	// ---- slots -----------------------------------------------------------------------------------
 
-	acquire(f: AnyFire, profile: AnyFireProfile, mayShare: boolean): number {
-		const key = `${ids(profile)}|${f.worldSize().toFixed(3)}|${f.intensity.toFixed(2)}`;
-		let free = -1;
+	acquire(f: AnyFire, mayShare: boolean): number {
 		const same: number[] = [];
-		this.slots.forEach((s, i) => {
-			if (!s.users.length) { if (free < 0) free = i; } else if (s.key === key && s.shared) same.push(i);
-		});
-		const full = free < 0 && this.slots.length >= this.max;
-		if ((mayShare && same.length >= VARIANTS) || (full && same.length)) {
+		this.slots.forEach((s, i) => { if (s.shared && s.users.length && f._burnsLike(s.users[0]!, !mayShare)) same.push(i); });
+		const free = mayShare && same.length >= VARIANTS ? -1 : this.free();
+		if (free < 0 && same.length) {
 			same.sort((a, b) => this.slots[a]!.users.length - this.slots[b]!.users.length);
 			this.slots[same[0]!]!.users.push(f);
 			return same[0]!;
 		}
-		if (full) return -1;
-		if (free < 0) free = this.slots.push(new Slot()) - 1;
-		Object.assign(this.slots[free]!, { users: [f], key, shared: mayShare, fresh: true, emission: 0, soot: 0, params: null });
+		if (free >= 0) Object.assign(this.slots[free]!, new Slot(), { users: [f], shared: mayShare, since: this.clock + 1 });
 		return free;
+	}
+
+	/** A slot that nobody uses. -1: there is none, and there may not be more. */
+	private free(): number {
+		const i = this.slots.findIndex((s) => !s.users.length);
+		return i >= 0 || this.slots.length >= this.max ? i : this.slots.push(new Slot()) - 1;
+	}
+
+	/**
+	 * Fires that shared a flame and no longer burn alike part ways: one was put out, dimmed, picked
+	 * up... Each kind goes on with a copy of the flame that they had.
+	 */
+	private part(): void {
+		this.uneven = false;
+		for (let i = this.slots.length - 1; i >= 0; i--) {
+			const s = this.slots[i]!;
+			if (s.users.length < 2 || s.users.every((f) => f._burnsLike(s.users[0]!))) continue;
+			const kinds: AnyFire[][] = [];
+			for (const f of s.users) {
+				const kind = kinds.find((k) => f._burnsLike(k[0]!));
+				if (kind) kind.push(f);
+				else kinds.push([f]);
+			}
+			kinds.sort((a, b) => b.length - a.length);
+			for (const users of kinds.slice(1)) {
+				const to = this.free();
+				if (to < 0) break;
+				Object.assign(this.slots[to]!, s, { users, params: s.params && s.params.slice(), lag: [...s.lag], since: this.clock + 1 });
+				s.users = s.users.filter((f) => !users.includes(f));
+				for (const f of users) f._card = to;
+				this.copies.push([i, to]);
+			}
+		}
 	}
 
 	release(i: number, f: AnyFire): void {
@@ -210,10 +251,6 @@ export class Cards {
 	/** The first user of a slot feeds its parameters; the others only look at it. */
 	isOwner(i: number, f: AnyFire): boolean {
 		return this.slots[i]!.users[0] === f;
-	}
-
-	userIndex(i: number, f: AnyFire): number {
-		return this.slots[i]!.users.indexOf(f);
 	}
 
 	// ---- picture ----------------------------------------------------------------------------------
@@ -239,14 +276,17 @@ export class Cards {
 			this.parent.add(b.mesh);
 		}
 		if (b.version !== p.version) b.dress(p, linear);
+		b.idle = 0;
 		return b;
 	}
 
 	// ---- once per frame -----------------------------------------------------------------------------
 
 	flush(steps: number, sweeps: number, camera: Camera): void {
+		if (this.uneven) this.part();
 		let top = 0;
 		this.slots.forEach((s, i) => { if (s.users.length) top = i + 1; });
+		if (this.copies.length) this.sim.copy(this.copies.splice(0), this.max);
 		if (top > 0 && steps > 0) {
 			if (this.data.length < top * CARD.floats) this.data = new Float32Array(top * 2 * CARD.floats);
 			const fresh: number[] = [];
@@ -260,15 +300,22 @@ export class Cards {
 				}
 				this.data.set(s.params, i * CARD.floats);
 			}
-			this.sim.step(this.data, top, steps, fresh, sweeps, this.max, (stats) => this.report(stats));
-			this.look();
+			const at = ++this.clock;
+			this.sim.step(this.data, top, steps, fresh, sweeps, this.max, (stats) => this.report(stats, at));
 		}
-		for (const b of this.batches.values()) b.flush(camera);
+		this.look();
+		for (const [p, b] of this.batches) {
+			b.flush(camera);
+			// (a game may make a profile for every fire that it lights)
+			if (this.batches.size <= KEEP || b.pictures.size || ++b.idle < 600) continue;
+			b.dispose();
+			this.batches.delete(p);
+		}
 	}
 
-	private report(f: Float32Array): void {
+	private report(f: Float32Array, at: number): void {
 		this.slots.forEach((s, i) => {
-			if (i * 4 + 3 >= f.length) return;
+			if (i * 4 + 3 >= f.length || at < s.since) return;
 			s.emission = f[i * 4]!;
 			if (s.emission > 1e-7) s.centre = [f[i * 4 + 1]! / s.emission, f[i * 4 + 2]! / s.emission];
 			s.soot = f[i * 4 + 3]!;
@@ -281,12 +328,4 @@ export class Cards {
 		this.slots.length = 0;
 		this.sim.dispose();
 	}
-}
-
-const numbers = new WeakMap<AnyFireProfile, number>();
-let last = 0;
-function ids(p: AnyFireProfile): number {
-	let n = numbers.get(p);
-	if (n === undefined) numbers.set(p, n = ++last);
-	return n;
 }

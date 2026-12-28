@@ -4,7 +4,7 @@ import { Gpu, type Int3 } from '../core/gpu.js';
 import { AnyFireProfile, type ProfileSource, toLinear } from '../core/profile.js';
 import { SparkPool, type Sparks } from '../core/sparks.js';
 import { CpuSparks } from '../core/sparks-cpu.js';
-import { Volume } from '../core/volume.js';
+import { MAX_COLLIDERS, Volume } from '../core/volume.js';
 import type { Color3 } from '../generated/profiles.js';
 import { AnyFire, cellsFor } from './any-fire.js';
 import { Assets } from './assets.js';
@@ -22,7 +22,7 @@ import type { AnyFireWind } from './wind.js';
 import { type FireLight, LightPool } from './lights.js';
 import { Scorch, Shockwave } from './marks.js';
 import { type PhysicsAdapter, SceneSolids } from './physics.js';
-import { leaveAll, settle } from './registry.js';
+import { discard, leaveAll, settle, visible } from './registry.js';
 import { type FireSound, Sounds } from './sounds.js';
 import { SparkView } from './spark-view.js';
 import { rampTexture } from './tsl.js';
@@ -35,6 +35,7 @@ type Actor = AnyFireEmbers | AnyFireExplosion | AnyFireProjectile | AnyFireExplo
 type AnyNode = AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | Actor;
 
 const DT = 1 / 60;
+const MAX_CELLS = 9_000_000;
 const PRESSURE_SWEEPS: Record<Quality, number> = { low: 6, medium: 8, high: 10, ultra: 14 };
 const VIEW_STEPS: Record<Quality, number> = { low: 48, medium: 80, high: 128, ultra: 192 };
 /**
@@ -95,14 +96,18 @@ export class AnyFireServer {
 	camera: Camera;
 
 	/** Cells of every simulation. Applies to fires lit from now on (`restart()` applies it to one that already burns). */
-	quality: Quality = 'high';
+	get quality(): Quality { return this.level; }
+	set quality(v: Quality) { this.level = this.chosen = v; }
+	private level: Quality = 'high';
+	/** What the game asked for: it wins over what `auto` finds out, even if it comes while that is measuring. */
+	private chosen: Quality | null = null;
 	/** How many AUTO fires may burn as 3D volumes at the same time (the nearest ones). */
 	maxVolumes = 6;
 	/**
 	 * Budget of 3D cells for the whole scene. Fires lit when it is nearly used up get a coarser grid,
 	 * so a chain of explosions slows down gracefully instead of stalling.
 	 */
-	maxCells = 9_000_000;
+	maxCells = MAX_CELLS;
 	/** Global wind (m/s), added to the AnyFireWind nodes. */
 	readonly wind = new Vector3();
 	/**
@@ -231,9 +236,10 @@ export class AnyFireServer {
 		this.lights.plainDepth = !logarithmicDepthBuffer && !reversedDepthBuffer;
 		const backend = this.renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: GPUDevice };
 		const { quality = 'auto' } = this.options;
+		if (quality !== 'auto') this.chosen ??= quality;
 		if (!backend.isWebGPUBackend || !backend.device) {
 			this.drawn = true;
-			this.quality = quality === 'auto' ? 'medium' : quality;
+			this.level = this.chosen ?? 'medium';
 			[this.lights.samples, this.lights.probes, this.lights.mapSize] = SHADOWS[this.quality];
 			if (this.camera) this.sounds.open(this.camera);
 			const sparks = this.sparks = new CpuSparks();
@@ -241,15 +247,17 @@ export class AnyFireServer {
 			return;
 		}
 		const gpu = new Gpu(backend.device);
-		if (quality === 'auto') {
+		if (!this.chosen) {
 			this.speed = await calibrate(gpu);
+			if (this.disposed) { gpu.dispose(); return; }
 			// a campfire has 1.25 million cells at high quality, 0.54 at medium and 0.17 at low
-			this.quality = this.speed * 1.25 < 4 ? 'high' : this.speed * 0.54 < 4 ? 'medium' : 'low';
-			if (this.options.maxCells === undefined) this.maxCells = Math.min(this.maxCells, Math.max(8e6 / this.speed, 2e5));
-		} else this.quality = quality;
+			this.level = this.speed * 1.25 < 4 ? 'high' : this.speed * 0.54 < 4 ? 'medium' : 'low';
+			if (this.maxCells === MAX_CELLS && this.options.maxCells === undefined) this.maxCells = Math.min(MAX_CELLS, Math.max(8e6 / this.speed, 2e5));
+		}
 		if (this.camera) this.sounds.open(this.camera);
 		await gpu.warm();
 		if (this.disposed) { gpu.dispose(); return; }
+		this.level = this.chosen ?? this.level;
 		this.gpu = gpu;
 		this.viewStep = VIEW_STEP[this.quality];
 		[this.lights.samples, this.lights.probes, this.lights.mapSize] = SHADOWS[this.quality];
@@ -294,6 +302,7 @@ export class AnyFireServer {
 	 */
 	async prewarm(profile: ProfileSource, count = 1, size = 1): Promise<void> {
 		await this.ready;
+		if (this.disposed) return;
 		const p = AnyFireProfile.from(profile);
 		p.lut();
 		const made: VolumeView[] = [];
@@ -324,7 +333,7 @@ export class AnyFireServer {
 			end = () => {
 				parts.dispose();
 				small.dispose();
-				for (const m of marks) m.removeFromParent();
+				for (const m of marks) discard(m);
 			};
 		}
 		for (const o of list) o.visible = true;
@@ -336,7 +345,7 @@ export class AnyFireServer {
 		model.traverse((o) => { o.frustumCulled = false; });
 		model.scale.setScalar(1e-6);
 		this.root.add(model);
-		this.warm.push({ list: [], end: () => { model.removeFromParent(); }, frames: 4 });
+		this.warm.push({ list: [], end: () => { discard(model); }, frames: 4 });
 	}
 
 	/** Every fire of the scene. */
@@ -384,9 +393,18 @@ export class AnyFireServer {
 			w.end();
 		}
 		this.warm = this.warm.filter((w) => w.frames >= 0);
-		if (this.paused) return;
+		if (this.paused) {
+			// what left the scene leaves the picture too, and the rest follows the camera
+			cards?.flush(0, 0, this.camera);
+			gpu?.submit();
+			sparkView.update(false);
+			this.serve(0);
+			return;
+		}
 
-		this.acc += Math.min(delta, 0.1) * this.timeScale;
+		// (after a long time in the background everything goes on from where it was)
+		const pace = Math.min(delta, 0.1) * this.timeScale;
+		this.acc += pace;
 		// a GPU that cannot keep up slows the fire down instead of piling steps up (where nothing is
 		// simulated a step costs next to nothing: there the fire always keeps up with the clock)
 		const steps = Math.min(Math.floor(this.acc / DT + 1e-9), fallback ? 6 : 2);
@@ -402,8 +420,7 @@ export class AnyFireServer {
 			this.findLights();
 		}
 		this.measureLights();
-		this.windy = this.wind.lengthSq() > 0 || this.winds.size > 0;
-		const pace = delta * this.timeScale;
+		this.windy = this.wind.lengthSq() > 0 || [...this.winds].some(visible);
 		this.runTimers(pace);
 		for (const a of [...this.actors]) if (a._server === this) a._tick(this, pace);
 		this.movePieces(pace);
@@ -413,7 +430,13 @@ export class AnyFireServer {
 		gpu?.submit();
 		sparkView.update(this.frames < 5);
 		this.time += steps * DT;
+		const step = Math.min(Math.max(this.serve(delta) / (VIEW_BUDGET[this.quality] * 1e6), VIEW_STEP[this.quality]), 2);
+		this.viewStep += (step - this.viewStep) * (1 - Math.exp(-8 * delta));
+		this.cpuMs = performance.now() - began;
+	}
 
+	/** Hands out lights and voices. Returns the work of drawing it all (see VIEW_BUDGET). */
+	private serve(delta: number): number {
 		const wanted: FireLight[] = [];
 		const heard: FireSound[] = [];
 		let work = 0;
@@ -434,9 +457,7 @@ export class AnyFireServer {
 		}
 		this.lights.update(wanted, room, this.camera, this.renderer, delta);
 		this.sounds.update(heard, this.camera, this.timeScale);
-		const step = Math.min(Math.max(work / (VIEW_BUDGET[this.quality] * 1e6), VIEW_STEP[this.quality]), 2);
-		this.viewStep += (step - this.viewStep) * (1 - Math.exp(-8 * delta));
-		this.cpuMs = performance.now() - began;
+		return work;
 	}
 
 	/** What the camera sees. */
@@ -484,6 +505,9 @@ export class AnyFireServer {
 
 	// ---- nodes ---------------------------------------------------------------------------------------
 
+	/** @internal It was disposed of, and so was all it had on the GPU. */
+	get _closed(): boolean { return this.disposed; }
+
 	/** @internal It is part of the scene. */
 	_holds(o: Object3D): boolean {
 		let top = o;
@@ -496,14 +520,16 @@ export class AnyFireServer {
 		this.timers.push({ left: seconds, run });
 	}
 
-	/** @internal The nodes of the package that a blast may set off. */
+	/** @internal Whatever wants to know about the blasts that reach it. */
 	_listeners(): (Object3D & BlastListener)[] {
-		return [...this.actors].filter((a) => 'onBlast' in a) as (Object3D & BlastListener)[];
+		const out: (Object3D & BlastListener)[] = [];
+		this.scene.traverse((o) => { if (typeof (o as Partial<BlastListener>).onBlast === 'function') out.push(o as Object3D & BlastListener); });
+		return out;
 	}
 
 	/** @internal Throws a piece that is already in the scene, and takes it out when its life is over. */
 	_throw(piece: Object3D, velocity: Vector3, spin: Vector3, mass: number, life: number): void {
-		if (this.physics.throw) this.physics.throw(piece, velocity, spin, mass, life, () => { piece.removeFromParent(); });
+		if (this.physics.throw) this.physics.throw(piece, velocity, spin, mass, life, () => { discard(piece); });
 		else this.pieces.push({ piece, velocity, axis: spin.clone().normalize(), turn: spin.length(), left: life });
 	}
 
@@ -519,7 +545,7 @@ export class AnyFireServer {
 	private movePieces(delta: number): void {
 		for (const p of this.pieces) {
 			p.left -= delta;
-			if (p.left <= 0) p.piece.removeFromParent();
+			if (p.left <= 0) discard(p.piece);
 			if (p.left <= 0 || p.turn === 0) continue;
 			p.velocity.y -= 9.8 * delta;
 			const from = p.piece.getWorldPosition(new Vector3());
@@ -643,14 +669,11 @@ export class AnyFireServer {
 		if (!this.glows.length && !this.scene.environment) ambient.set(0.02, 0.02, 0.025);
 	}
 
-	/** @internal Up to 8 colliders that touch a sphere around `centre`. */
+	/** @internal The colliders that touch a sphere around `centre`: the 8 nearest ones. */
 	collidersNear(centre: Vector3, radius: number): AnyFireCollider[] {
-		const out: AnyFireCollider[] = [];
-		for (const c of this.colliders) {
-			if (c._touches(centre, radius)) out.push(c);
-			if (out.length === 8) break;
-		}
-		return out;
+		const out = [...this.colliders].filter((c) => c._touches(centre, radius));
+		if (out.length <= MAX_COLLIDERS) return out;
+		return out.map((c) => ({ c, d: c.distanceTo(centre) })).sort((a, b) => a.d - b.d).slice(0, MAX_COLLIDERS).map(({ c }) => c);
 	}
 
 	/** @internal sRGB triple → linear, in a vector that is used at once. */

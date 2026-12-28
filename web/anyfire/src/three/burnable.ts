@@ -7,7 +7,7 @@ import type { Int3 } from '../core/gpu.js';
 import { AnyFireProfile } from '../core/profile.js';
 import { AnyFire, type BurnField } from './any-fire.js';
 import { char, type Charred, type CharState, noField, unchar } from './char.js';
-import { type Joined, register, visible } from './registry.js';
+import { copyProps, type Joined, register, visible } from './registry.js';
 import type { AnyFireServer } from './server.js';
 import { Transform } from './transform.js';
 import { wrapTexture } from './tsl.js';
@@ -83,6 +83,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 	private charred: Charred[] = [];
 	private readonly state: CharState = { on: false, field: noField, size: new Vector3(1, 1, 1), variation: 0, cell: 0.1, clock: 0 };
 	private built = false;
+	/** The parent, when nobody said what the target is. */
+	private host: Object3D | null = null;
 	private readonly later: (() => void)[] = [];
 	private readonly last = new Transform();
 	private sim: BurnSim | null = null;
@@ -173,7 +175,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 	 * them, and the object is back to new.
 	 */
 	build(): void {
-		const target = this.target ??= this.parent;
+		if (!this.target) this.target = this.host = this.parent;
+		const { target } = this;
 		if (!target) return;
 		if (this.built) this.forget();
 		this.built = true;
@@ -215,6 +218,7 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 	// ---- the grid ---------------------------------------------------------------------------------------
 
 	private ensure(): boolean {
+		if (this.moved) this.renew();
 		if (!this.built) this.build();
 		return this._grid !== null && this.target !== null;
 	}
@@ -282,6 +286,19 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 		this.sim = null;
 		this.burnt?.picture.dispose();
 		this.burnt = null;
+	}
+
+	/** It was put in another object. */
+	private get moved(): boolean {
+		return this.host !== null && this.target === this.host && this.parent !== this.host;
+	}
+
+	/** As if it had just been made. */
+	private renew(): void {
+		this.forget();
+		this.built = false;
+		if (this.target === this.host) this.target = null;
+		this.host = null;
 	}
 
 	/**
@@ -511,6 +528,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 
 	/** @internal Called by the server every frame, before the fires. */
 	_burn(server: AnyFireServer, steps: number, dt: number, time: number): void {
+		if (this._server !== server) return;
+		if (this.moved) this.ensure();
 		const { target } = this;
 		if (!target) return;
 		target.updateWorldMatrix(true, false);
@@ -623,6 +642,8 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 
 	/** @internal */
 	_enter(server: AnyFireServer): void {
+		// it was put in another object, or burned with the GPU of another server
+		if (this.moved || (this.sim && this.sim.gpu !== server.gpu) || (this.burnt && !server.fallback)) this.renew();
 		this._server = server;
 		server._join(this);
 		if (this.built) this.dress();
@@ -633,16 +654,25 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 
 	/** @internal */
 	_leave(): void {
+		const { _server: server } = this;
 		this.fire?.removeFromParent();
-		this._server?._part(this);
+		server?._part(this);
 		this._server = null;
+		if (server?._closed) this.renew();
 	}
 
 	/** Gives the object its materials back and lets go of the GPU. */
 	override dispose(): void {
 		this.removeFromParent();
 		if (this._server) this._leave();
-		this.forget();
-		this.built = false;
+		this.renew();
+	}
+
+	override copy(source: this, recursive?: boolean): this {
+		super.copy(source, recursive);
+		copyProps(this, source, ANY_FIRE_BURNABLE_DEFAULTS);
+		// (the copy burns what it is put in)
+		if (this.target === source.host) this.target = null;
+		return this;
 	}
 }

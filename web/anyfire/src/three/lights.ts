@@ -169,7 +169,8 @@ export class LightPool {
 		const taken = new Set<PointLight>();
 		for (const l of list) if (l.lamp && !keep.has(l)) this.release(l);
 		for (const l of chosen) {
-			if (l.lamp && l.lamp.castShadow !== shadow) this.release(l);
+			// (between a lamp with shadows and one without, its light goes on)
+			if (l.lamp && l.lamp.castShadow !== shadow) l.lamp = null;
 			if (l.lamp) taken.add(l.lamp);
 		}
 		const idle = pool.filter((p) => !taken.has(p));
@@ -177,7 +178,6 @@ export class LightPool {
 			if (l.lamp) continue;
 			const lamp = idle.pop() ?? this.add(shadow);
 			l.lamp = lamp;
-			l.presence = 0;
 			lamp.position.copy(l.position);
 			if (shadow) lamp.shadow.needsUpdate = true;
 		}

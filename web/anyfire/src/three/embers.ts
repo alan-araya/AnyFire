@@ -3,7 +3,7 @@ import { positionWorld, uniform, vec4 } from 'three/tsl';
 import { ANY_FIRE_EMBERS_DEFAULTS, type AnyFireEmbersProps } from '../generated/nodes.js';
 import { toLinear } from '../core/profile.js';
 import type { AnyFire } from './any-fire.js';
-import { type Joined, register } from './registry.js';
+import { copyProps, discard, type Joined, register } from './registry.js';
 import type { AnyFireServer } from './server.js';
 import { draw, type Node } from './tsl.js';
 
@@ -66,7 +66,7 @@ export class AnyFireEmbers extends Object3D implements Joined {
 
 	/** @internal */
 	_leave(): void {
-		for (const m of this.layers3d) m.removeFromParent();
+		for (const m of this.layers3d) discard(m);
 		this.layers3d.length = 0;
 		this._server?._part(this);
 		this._server = null;
@@ -92,5 +92,12 @@ export class AnyFireEmbers extends Object3D implements Joined {
 		this.removeFromParent();
 		if (this._server) this._leave();
 		this.material.dispose();
+	}
+
+	/** (It follows the same fire and the same meshes: point the copy at others.) */
+	override copy(source: this, recursive?: boolean): this {
+		super.copy(source, recursive);
+		copyProps(this, source, ANY_FIRE_EMBERS_DEFAULTS);
+		return this;
 	}
 }
