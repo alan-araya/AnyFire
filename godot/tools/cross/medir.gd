@@ -2,10 +2,10 @@ extends SceneTree
 ## Grava o que o AnyFire faz no Godot, passo a passo, para as outras engines conferirem as delas:
 ## os parâmetros de cada passo, o estado do gás e a imagem. Quem compara é web/tools/parity.mjs.
 ##
-##   godot --path . --fixed-fps 60 --disable-vsync --resolution 640x480 --script tools/cross/medir.gd -- <pasta> [caso ...] [--passos=N]
+##   godot --path . --fixed-fps 60 --disable-vsync --resolution 640x480 --script tools/cross/medir.gd -- <pasta> [caso ...] [--passos=N] [--agx] [--fov=GRAUS]
 ##
 ## Sem casos, faz todos (poucos segundos). Cada caso vira uma pasta com info.json, params.bin,
-## gas_early.bin, gas.bin e godot.png. Serve também para saber se uma mudança nos shaders alterou a imagem: grave
+## gas_early.bin, gas.bin e godot.png (com --agx, com o tone mapping das cenas de exemplo). Serve também para saber se uma mudança nos shaders alterou a imagem: grave
 ## antes e depois e compare com web/tools/images.mjs.
 
 const PROFILES := "res://addons/anyfire/profiles/"
@@ -71,6 +71,8 @@ var _t0 := 0.0
 var _ms: Array[float] = []
 var _failed := 0
 var _steps := 0                  # em vez dos passos de cada caso
+var _agx := false
+var _fov := 0.0                  # em vez da lente de cada caso
 
 
 func _initialize() -> void:
@@ -84,6 +86,11 @@ func _initialize() -> void:
 	for x in a.slice(1):
 		if x.begins_with("--passos="):
 			_steps = int(x.get_slice("=", 1))
+		elif x.begins_with("--fov="):
+			_fov = float(x.get_slice("=", 1))
+		elif x == "--agx":
+			_agx = true
+			root.msaa_3d = Viewport.MSAA_4X
 		else:
 			names.append(x)
 	for c in (names if not names.is_empty() else PackedStringArray(CASES.keys())):
@@ -119,6 +126,8 @@ func _next() -> void:
 	_last = -1.0
 	_start = Engine.get_process_frames()
 	_build()
+	if _fov > 0.0:
+		_cam.fov = _fov
 
 
 ## A mesma cena para todos: chão, luz fraca e o fogo, com a câmera à distância do tamanho dele.
@@ -131,7 +140,7 @@ func _build() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.3, 0.4, 0.6)
 	env.ambient_light_energy = 0.05
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX if _agx else Environment.TONE_MAPPER_LINEAR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)

@@ -45,6 +45,6 @@ export default defineConfig({
 		emptyOutDir: true,
 		target: 'es2022',
 		chunkSizeWarningLimit: 1500,
-		rollupOptions: { input: { scene: path.join(EXAMPLES, 'scene.html') } },
+		rollupOptions: { input: Object.fromEntries(['index', 'scene', 'editor', 'compare'].map((n) => [n, path.join(EXAMPLES, n + '.html')])) },
 	},
 });

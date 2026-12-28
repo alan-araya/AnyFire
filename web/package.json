@@ -22,7 +22,13 @@
 		"burn": "node tools/burn.mjs",
 		"contact": "node tools/contact.mjs",
 		"perf": "node tools/perf.mjs",
-		"api": "node tools/api.mjs"
+		"api": "node tools/api.mjs",
+		"profiles": "node tools/profiles.mjs",
+		"pictures": "node tools/pictures.mjs",
+		"i18n": "node tools/i18n.mjs",
+		"site": "vite build && node tools/site.mjs",
+		"package": "node tools/package.mjs",
+		"install-test": "node tools/install.mjs"
 	},
 	"devDependencies": {
 		"@types/three": "^0.188.0",

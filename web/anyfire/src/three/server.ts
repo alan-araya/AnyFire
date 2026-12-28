@@ -11,7 +11,7 @@ import { Assets } from './assets.js';
 import type { AnyFireBurnable } from './burnable.js';
 import { ANY_FIRE_EXPLOSION_DEFAULTS } from '../generated/nodes.js';
 import { Blast, countsOf, MAX_LUMPS } from './blast.js';
-import { buildPrefab, type Prefab, type PrefabName } from './build.js';
+import { buildPrefab, type PrefabName, type PrefabOf } from './build.js';
 import { Cards } from './cards.js';
 import type { AnyFireCollider } from './collider.js';
 import type { AnyFireExplosiveBarrel } from './barrel.js';
@@ -199,7 +199,7 @@ export class AnyFireServer {
 		this.root.name = 'AnyFire';
 		scene.add(this.root);
 		this.lights = new LightPool(this.root);
-		this.assets = new Assets(options.assets ?? new URL('../../assets/', import.meta.url).href);
+		this.assets = new Assets(options.assets ?? new URL(/* @vite-ignore */ '../../assets/', import.meta.url).href);
 		this.sounds = new Sounds(this.assets, options.listener ?? null);
 		this.sounds.enabled = options.sound ?? true;
 		if (options.maxLights !== undefined) this.lights.max = options.maxLights;
@@ -281,7 +281,7 @@ export class AnyFireServer {
 	 * A fire ready to use, with its model, embers and sound: `scene.add(await server.prefab('campfire'))`.
 	 * The fire itself is in `.fire`.
 	 */
-	prefab(name: PrefabName): Promise<Prefab> {
+	prefab<N extends PrefabName>(name: N): Promise<PrefabOf<N>> {
 		return buildPrefab(name, this);
 	}
 

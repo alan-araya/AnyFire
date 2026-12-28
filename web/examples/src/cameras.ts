@@ -25,8 +25,8 @@ export abstract class DemoCamera extends PerspectiveCamera {
 	}
 
 	/** Numa tela em pé, abre a lente: o que cabia na largura continua cabendo. */
-	fit(): void {
-		this.aspect = innerWidth / innerHeight;
+	fit(aspect = innerWidth / innerHeight): void {
+		this.aspect = aspect;
 		this.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(this.lens) / 2) * Math.max(1, 1.25 / this.aspect)));
 		this.updateProjectionMatrix();
 	}

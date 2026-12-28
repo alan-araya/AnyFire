@@ -11,11 +11,12 @@
 //   npm run parity -- --gpu=integrada    na placa integrada
 //   npm run parity -- --caos             mostra também a sensibilidade de cada caso
 //   npm run parity -- --sem-godot        usa a última gravação
+//   npm run parity -- --gravar           guarda os números na página de comparação do site
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { open } from './chrome.mjs';
-import { ENGINE, GODOT, TMP } from './paths.mjs';
+import { ENGINE, GODOT, TMP, WEB } from './paths.mjs';
 
 /** Correlação mínima no passo 30 e diferença máxima do calor e da fuligem totais no fim (%). */
 const LIMIT = { correlation: 0.995, total: 2 };
@@ -40,6 +41,7 @@ let failed = 0;
 try {
 	console.log('GPU:', await page.run(() => window.gpuName()));
 	const rows = [];
+	const kept = {};
 	for (const c of cases) {
 		const r = await page.run((c) => window.run(c), c);
 		const total = r.field ? BURNT.flames : LIMIT.total;
@@ -50,7 +52,9 @@ try {
 		if (args.includes('--caos')) row['ele mesmo, no fim'] = +(await page.run((c) => window.chaos(c), c)).correlation.toFixed(4);
 		rows.push(row);
 		if (r.errors.length) console.log(c, r.errors);
+		kept[c] = { steps: r.steps, same: +(r.early?.correlation ?? 1).toFixed(5), heat: +r.end.heat.toFixed(3), soot: +r.end.soot.toFixed(3), ...(r.field ? { burn: +r.field.correlation.toFixed(5), consumed: +r.field.soot.toFixed(3) } : {}) };
 	}
+	if (args.includes('--gravar')) fs.writeFileSync(path.join(WEB, 'examples/src/parity.json'), JSON.stringify({ gpu: await page.run(() => window.gpuName()), cases: kept }, null, '\t') + '\n');
 	const s = await page.run(() => window.sparks(5));
 	const same = s.alive > 50 && s.other === 0 && s.worst < 0.002;
 	if (!same) failed++;

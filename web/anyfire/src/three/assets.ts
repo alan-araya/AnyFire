@@ -14,9 +14,9 @@ export class Assets {
 		this.base = base.endsWith('/') ? base : base + '/';
 	}
 
-	/** Absolute URLs and paths stay as they are; anything else is inside `base`. */
+	/** URLs and paths that start with `/`, `./` or `../` stay as they are; anything else is inside `base`. */
 	url(path: string): string {
-		return /^([a-z]+:|\/)/i.test(path) ? path : this.base + path;
+		return /^([a-z][\w+.-]*:|\.{0,2}\/)/i.test(path) ? path : this.base + path;
 	}
 
 	/** A copy of a model. The copies share geometry and textures. */

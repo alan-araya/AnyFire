@@ -1,3 +1,4 @@
+import { readTres, writeTres } from './tres.js';
 import { PROFILE_DEFAULTS, PROFILE_FIELDS, PROFILES, type ProfileData, type ProfileName } from '../generated/profiles.js';
 
 export const LUT_SIZE = 256;
@@ -118,6 +119,18 @@ export class AnyFireProfile {
 			if (v !== undefined) changes[k] = typeof v === 'string' ? v.toLowerCase() : v;
 		}
 		return new AnyFireProfile(changes as Partial<ProfileData>);
+	}
+
+	/** The same as a .tres, the file Godot keeps a profile in: save it anywhere in the project. */
+	toTres(): string {
+		return writeTres(this.toJSON());
+	}
+
+	/** Reads the text of a profile saved in either form: JSON, or the .tres of Godot. */
+	static parse(text: string): AnyFireProfile {
+		if (/^\s*\{/.test(text)) return AnyFireProfile.fromJSON(JSON.parse(text) as Record<string, unknown>);
+		if (!/script_class="AnyFireProfile"|anyfire_profile\.gd/.test(text)) throw new Error('AnyFire: this is not a fire profile (.json or .tres).');
+		return AnyFireProfile.fromJSON(readTres(text));
 	}
 
 	// ---- what the simulation asks -------------------------------------------------------------------

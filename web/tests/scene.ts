@@ -1,7 +1,8 @@
 // As mesmas cenas do godot/tools/cross/medir.gd, montadas com os nós do pacote. Serve para comparar a
 // imagem e, principalmente, os parâmetros que cada nó calcula: é a conferência da lógica em TypeScript.
-import { AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Euler, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
-import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireExplosion, AnyFireServer, type AnyFireProps, build, type NodeData, type PrefabName } from 'anyfire';
+import { AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Euler, RenderPipeline, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
+import { pass, vec4 } from 'three/tsl';
+import { agx, AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireExplosion, AnyFireServer, type AnyFireProps, build, type NodeData, type PrefabName } from 'anyfire';
 import { BURN, VOLUME } from '../anyfire/src/generated/layout.js';
 import data from '../examples/src/scenes.json';
 
@@ -36,7 +37,18 @@ async function setUp(info: Info, shadows: boolean, antialias = false) {
 	(renderer.backend as unknown as { device: GPUDevice }).device.addEventListener('uncapturederror', (e) => errors.push((e as GPUUncapturedErrorEvent).error.message));
 }
 
-async function play(name: string, options: { shadows?: boolean; antialias?: boolean; keep?: boolean } = {}) {
+/** A imagem do instante; com `film`, no tone mapping das cenas de exemplo (o --agx do medir.gd). */
+async function draw(scene: Scene, camera: PerspectiveCamera, film: boolean) {
+	if (film) {
+		const post = new RenderPipeline(renderer!);
+		post.outputColorTransform = false;
+		post.outputNode = vec4(agx(pass(scene, camera, { samples: 4 } as never)), 1);
+		post.render();
+	} else renderer!.render(scene, camera);
+	await new Promise((ok) => requestAnimationFrame(ok));
+}
+
+async function play(name: string, options: { shadows?: boolean; antialias?: boolean; keep?: boolean; film?: boolean } = {}) {
 	const info = JSON.parse(new TextDecoder().decode(await load(name, 'info.json'))) as Info;
 	const gold = new Float32Array(await load(name, 'params.bin'));
 	await setUp(info, options.shadows ?? false, options.antialias);
@@ -122,8 +134,7 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 		if (k % 2 === 1) await settled();
 	}
 	await settled();
-	renderer.render(scene, camera);
-	await new Promise((ok) => requestAnimationFrame(ok));
+	await draw(scene, camera, options.film ?? false);
 
 	const floats = info.param_bytes / 4;
 	const worst: { step: number; field: string; godot: number; here: number; off: number }[] = [];
@@ -208,15 +219,14 @@ async function blast(name: string) {
 	blasting = { steps: 0, camera, scene };
 	return info.shots;
 }
-async function blastTo(step: number) {
+async function blastTo(step: number, film = false) {
 	const b = blasting!;
 	for (; b.steps < step; b.steps++) {
 		server!.update(1 / 60);
 		if (b.steps % 2 === 1) await settled();
 	}
 	await settled();
-	renderer!.render(b.scene, b.camera);
-	await new Promise((ok) => requestAnimationFrame(ok));
+	await draw(b.scene, b.camera, film);
 	return [...new Set(errors)].slice(0, 3);
 }
 

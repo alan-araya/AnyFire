@@ -3,8 +3,11 @@
 //
 //   const page = await open({ root: 'tests', url: '/parity.html', gpu: 'integrada' });
 //   await page.run((x) => window.test(x), 3);
+//
+// Com `site: pasta`, no lugar do Vite, um servidor de arquivos simples, com a pasta em /AnyFire/.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'vite';
@@ -21,9 +24,22 @@ function integrated() {
 	throw new Error('não achei a placa integrada no registro');
 }
 
-export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicada', webgpu = true, flags = [], define = {} } = {}) {
-	const server = await createServer({ ...settings(path.resolve(WEB, root)), configFile: false, logLevel: 'error', define, server: { ...settings(path.resolve(WEB, root)).server, port: 0, host: '127.0.0.1', hmr: false, watch: null, forwardConsole: false } });
-	await server.listen();
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.json': 'application/json', '.wasm': 'application/wasm' };
+async function files(folder) {
+	const server = http.createServer((q, r) => {
+		const name = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/^\/AnyFire\//, '');
+		const f = path.join(folder, name);
+		if (!f.startsWith(folder) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404).end(); return; }
+		r.writeHead(200, { 'content-type': TYPES[path.extname(f)] ?? 'application/octet-stream' });
+		fs.createReadStream(f).pipe(r);
+	});
+	await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+	return { httpServer: server, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }) };
+}
+
+export async function open({ root, site = '', url = '/', size = [1280, 720], gpu = 'dedicada', webgpu = true, flags = [], define = {} } = {}) {
+	const server = site ? await files(path.resolve(WEB, site)) : await createServer({ ...settings(path.resolve(WEB, root)), configFile: false, logLevel: 'error', define, server: { ...settings(path.resolve(WEB, root)).server, port: 0, host: '127.0.0.1', hmr: false, watch: null, forwardConsole: false } });
+	if (!site) await server.listen();
 	const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'anyfire-chrome-'));
 	const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars',
@@ -59,8 +75,10 @@ export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicad
 		origin, logs, send,
 		async go(to) {
 			const l = new Promise((ok) => wait.set('load', ok));
-			await send('Page.navigate', { url: origin + to });
-			await l;
+			const r = await send('Page.navigate', { url: origin + to });
+			if (r.result?.errorText) throw new Error(`${to}: ${r.result.errorText}`);
+			let late;
+			await Promise.race([l, new Promise((_, no) => { late = setTimeout(() => no(new Error(`${to}: a página não terminou de carregar\n${logs.slice(-8).join('\n')}`)), 40000); })]).finally(() => clearTimeout(late));
 		},
 		/** Chama uma função na página. Os argumentos e o resultado passam por JSON. */
 		async run(fn, ...args) {

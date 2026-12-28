@@ -5,22 +5,63 @@
 	"license": "MIT",
 	"author": "Alan Araya",
 	"type": "module",
+	"sideEffects": false,
+	"homepage": "https://github.com/alan-araya/AnyFire/tree/master/web/anyfire#readme",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/alan-araya/AnyFire.git",
 		"directory": "web/anyfire"
 	},
+	"bugs": "https://github.com/alan-araya/AnyFire/issues",
 	"keywords": [
 		"three",
 		"threejs",
+		"three.js",
 		"webgpu",
+		"tsl",
 		"fire",
+		"flame",
 		"smoke",
+		"explosion",
 		"fluid",
 		"simulation",
-		"vfx"
+		"vfx",
+		"godot"
 	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./rapier": {
+			"types": "./dist/rapier.d.ts",
+			"default": "./dist/rapier.js"
+		},
+		"./assets/*": "./assets/*",
+		"./package.json": "./package.json"
+	},
+	"types": "./dist/index.d.ts",
+	"bin": {
+		"anyfire-assets": "copy-assets.mjs"
+	},
+	"files": [
+		"dist",
+		"assets",
+		"copy-assets.mjs",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "node ../tools/package.mjs",
+		"prepack": "node ../tools/package.mjs"
+	},
 	"peerDependencies": {
-		"three": ">=0.187.0"
+		"@dimforge/rapier3d-compat": ">=0.14.0",
+		"three": ">=0.188.0"
+	},
+	"peerDependenciesMeta": {
+		"@dimforge/rapier3d-compat": {
+			"optional": true
+		}
 	}
 }

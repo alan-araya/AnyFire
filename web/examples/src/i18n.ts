@@ -32,9 +32,15 @@ export function choose(l: Locale): void {
 }
 document.documentElement.lang = locale;
 
+/** Os textos pedidos que não têm tradução: o tools/i18n.mjs lê daqui. */
+export const missing = new Set<string>();
+Object.assign(window, { missing, tr });
+
 /** Traduz; %s e %d recebem os valores, na ordem. */
 export function tr(text: string, ...values: (string | number)[]): string {
 	const s = tables[locale][text] ?? text;
+	// (nome de tecla é igual em todas)
+	if (locale !== 'en' && !/^(?:[\W\d_]|[A-Z]|WASD|Tab|Esc)*$/.test(text) && tables[locale][text] === undefined) missing.add(text);
 	return s.replace(/%[sd]|%%/g, (m) => (m === '%%' ? '%' : String(values.shift() ?? '')));
 }
 

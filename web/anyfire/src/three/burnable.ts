@@ -61,7 +61,7 @@ export interface AnyFireBurnable extends AnyFireBurnableProps {}
  * this node goes.
  */
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements Joined, BurnField {
+export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements Joined {
 	readonly isAnyFireBurnable = true;
 
 	/** Share of the object that is gone, and share of it in flames (0..1, read back from the GPU). */
@@ -450,7 +450,7 @@ export class AnyFireBurnable extends Object3D<AnyFireBurnableEvents> implements 
 			soundPitch: clamp((1.6 / s) ** 0.12, 0.9, 1.15),
 		});
 		fire.name = 'AnyFire flames';
-		fire._field = this;
+		fire._field = this satisfies BurnField;
 		this.foot(fire.position);
 		this.updateWorldMatrix(true, false);
 		fire.floorOffset = this.matrixWorld.elements[13]! + this.groundOffset - fire.position.y;

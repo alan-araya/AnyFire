@@ -105,10 +105,18 @@ export type Prefab<T extends Object3D = Object3D> = T & {
 	fires: AnyFire[];
 };
 
-export async function buildPrefab(name: string, server: AnyFireServer): Promise<Prefab> {
+/** The prefabs that are more than a model with a fire. */
+export interface PrefabNodes {
+	explosion: AnyFireExplosion;
+	fireball: AnyFireProjectile;
+	explosive_barrel: AnyFireExplosiveBarrel;
+}
+export type PrefabOf<N extends PrefabName> = Prefab<N extends keyof PrefabNodes ? PrefabNodes[N] : Object3D>;
+
+export async function buildPrefab<N extends PrefabName>(name: N, server: AnyFireServer): Promise<PrefabOf<N>> {
 	const data = (PREFABS as Record<string, NodeData>)[name];
 	if (!data) throw new Error(`AnyFire: there is no prefab called "${name}". Try ${Object.keys(PREFABS).join(', ')}.`);
-	const root = (await build(data, server)) as Prefab;
+	const root = (await build(data, server)) as PrefabOf<N>;
 	const fires: AnyFire[] = [];
 	root.traverse((n) => { if (n instanceof AnyFire) fires.push(n); });
 	(root as { fire?: AnyFire }).fire ??= fires[0]!;

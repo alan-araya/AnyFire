@@ -3,7 +3,7 @@
 // malha em plena chama, tira nós da cena e os põe de volta, e confere se tudo acaba como deve.
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, type Object3D, PerspectiveCamera, Scene, Vector3, WebGPURenderer, Box3 } from 'three/webgpu';
 import { vec3 } from 'three/tsl';
-import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireEmbers, AnyFireExplosion, AnyFireProfile, AnyFireProjectile, AnyFireServer, AnyFireWind, type AnyFireExplosiveBarrel } from 'anyfire';
+import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireEmbers, AnyFireExplosion, AnyFireProfile, AnyFireProjectile, AnyFireServer, AnyFireWind } from 'anyfire';
 
 const out: { ok: boolean; what: string }[] = [];
 const check = (what: string, ok: boolean) => { out.push({ ok: Boolean(ok), what }); };
@@ -127,7 +127,7 @@ async function run() {
 	scene.add(ball);
 	ball.launch(new Vector3(-6, 3, 6), new Vector3(9, -3, 0));
 	// um barril perto de uma explosão, sem motor de física: tem de ir junto e deixar os cacos
-	const barrel = (await server.prefab('explosive_barrel')) as unknown as AnyFireExplosiveBarrel;
+	const barrel = await server.prefab('explosive_barrel');
 	barrel.position.set(2.5, 0, 40);
 	let chained = false;
 	barrel.addEventListener('exploded', () => { chained = true; });

@@ -75,7 +75,7 @@ export default class Explosion extends Demo {
 			b.removeFromParent();
 		}
 		for (const at of this.places) {
-			const b = (await this.server.prefab('explosive_barrel')) as unknown as AnyFireExplosiveBarrel;
+			const b = await this.server.prefab('explosive_barrel');
 			at.decompose(b.position, b.quaternion, b.scale);
 			this.barrels.add(b);
 			this.solids!.barrel(b);
