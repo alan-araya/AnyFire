@@ -2,7 +2,7 @@
 // the node materials of three.js. The typings of TSL do not follow raw shader code, so this file
 // and the materials use loose types.
 import {
-	CustomBlending, DataTexture, DataUtils, ExternalTexture, HalfFloatType, LinearFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
+	CustomBlending, DataTexture, DataUtils, ExternalTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
 	type MeshBasicNodeMaterial, type Texture,
 } from 'three/webgpu';
 import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, viewportDepthTexture, wgslFn } from 'three/tsl';
@@ -43,9 +43,10 @@ export function draw(name: keyof typeof DRAW, values: Record<string, Node>): Nod
 export function wrapTexture(source: GPUTexture): Texture {
 	const t = new ExternalTexture(source as never);
 	const layers = source.depthOrArrayLayers;
+	const exact = source.format === 'rgba32float';
 	const flags = source.dimension === '3d' ? { is3DTexture: true, isData3DTexture: true, wrapR: ClampToEdgeWrapping } : layers > 1 ? { isArrayTexture: true, isDataArrayTexture: true } : {};
 	Object.assign(t, flags, {
-		format: RGBAFormat, type: HalfFloatType, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter,
+		format: RGBAFormat, type: exact ? FloatType : HalfFloatType, generateMipmaps: false, minFilter: exact ? NearestFilter : LinearFilter, magFilter: exact ? NearestFilter : LinearFilter,
 		wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, image: { width: source.width, height: source.height, depth: layers },
 	});
 	return t;

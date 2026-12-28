@@ -29,6 +29,9 @@
 | `godot/assets/models/anyfire/**` (cottage, trees, crates, woodpile, haystack, cart, fence, target dummy, pillar, rocks, grass) | modeled by script in Blender 5.2 (`godot/tools/modelos/anyfire_cenario/`); albedos generated in Codex (GPT image) for this project, raw files in `ref/` there; normal and ORM maps by `texturas.py`; the maps used by more than one model are in `godot/assets/models/anyfire/texturas/` | generated for this project, MIT |
 | `godot/assets/textures/anyfire/*` (meadow, dirt, concrete) | Codex (GPT image) albedos made seamless, normal and ORM derived by `texturas.py` | generated for this project, MIT |
 | `godot/addons/anyfire/sounds/*.wav` | synthesized from scratch by `godot/tools/anyfire/sons.py` (NumPy): no recordings and no samples | generated for this project, MIT |
+| `web/anyfire/assets/**` (models, pictures and sounds of the three.js version) | the files of `godot/addons/anyfire/props` and `sounds` above, converted by `web/tools/assets.py`: textures to WebP, sounds to MP3 | same as the originals, MIT |
+| `web/examples/public/scenery/**` | the files of `godot/assets/models/anyfire`, `assets/textures/anyfire` and the wall of `assets/textures/corredor` above, converted by the same script | same as the originals, MIT |
+| `web/examples/public/icon.svg` | copy of `godot/icon.svg` | by the author |
 | `godot/assets/ui/menu/*.jpg` | screenshots of the project's scenes (`godot/tools/cenas/miniaturas.sh`) | by the author |
 | castle corridor | geometry built in code (`godot/scripts/scene/corridor.gd`: walls, pilasters, arches) | by the author |
 | `godot/icon.svg` | hand-drawn in this project (SVG) | by the author |

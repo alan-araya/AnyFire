@@ -186,4 +186,52 @@ export const DRAW = {
 	return ((((textureSampleLevel(gas, gas_s, (vec3<f32>(h0.x, h0.y, layer)).xy, i32(round((vec3<f32>(h0.x, h0.y, layer)).z)), 0.0) * g0.x) + (textureSampleLevel(gas, gas_s, (vec3<f32>(h1.x, h0.y, layer)).xy, i32(round((vec3<f32>(h1.x, h0.y, layer)).z)), 0.0) * g1.x)) * g0.y) + (((textureSampleLevel(gas, gas_s, (vec3<f32>(h0.x, h1.y, layer)).xy, i32(round((vec3<f32>(h0.x, h1.y, layer)).z)), 0.0) * g0.x) + (textureSampleLevel(gas, gas_s, (vec3<f32>(h1.x, h1.y, layer)).xy, i32(round((vec3<f32>(h1.x, h1.y, layer)).z)), 0.0) * g1.x)) * g1.y));
 }`],
 	},
+	sparkCorner: {
+		args: [{"name":"corner","type":"vec2"},{"name":"centre","type":"vec3"},{"name":"vel","type":"vec3"},{"name":"left","type":"float"},{"name":"size","type":"float"},{"name":"camera","type":"vec3"},{"name":"pixel","type":"float"},{"name":"stretch","type":"float"}],
+		returns: 'vec4',
+		code: `fn spark_corner(corner: vec2<f32>, centre: vec3<f32>, vel: vec3<f32>, left: f32, size: f32, camera: vec3<f32>, pixel: f32, stretch: f32) -> vec4<f32> {
+	var s: f32 = (size * mix(0.4, 1.0, left));
+	var to_eye: vec3<f32> = (camera - centre);
+	var w: f32 = max(s, (length(to_eye) * pixel));
+	var along: vec3<f32> = normalize((vel + vec3<f32>(0.0, 1e-4, 0.0)));
+	var side: vec3<f32> = normalize((cross(along, to_eye) + vec3<f32>(1e-5)));
+	var len: f32 = (w + (length(vel) * stretch));
+	return vec4<f32>(((centre + (((side * corner.x) * w) * 2.0)) + (((along * corner.y) * len) * 2.0)), ((left * s) / w));
+}`,
+		includes: [],
+	},
+	sparkShape: {
+		args: [{"name":"uv","type":"vec2"}],
+		returns: 'float',
+		code: `fn spark_shape(uv: vec2<f32>) -> f32 {
+	var d: vec2<f32> = ((uv * 2.0) - 1.0);
+	return exp((-(dot(d, d)) * 3.0));
+}`,
+		includes: [],
+	},
+	emberGlow: {
+		args: [{"name":"at","type":"vec3"},{"name":"time","type":"float"},{"name":"energy","type":"float","uniform":true},{"name":"strength","type":"float","uniform":true},{"name":"noise_size","type":"float","uniform":true},{"name":"noise_amount","type":"float","uniform":true},{"name":"coverage","type":"float","uniform":true},{"name":"speed","type":"float","uniform":true},{"name":"centre","type":"vec3","uniform":true},{"name":"falloff","type":"float","uniform":true}],
+		returns: 'float',
+		code: `fn ember_glow(at: vec3<f32>, time: f32, energy: f32, strength: f32, noise_size: f32, noise_amount: f32, coverage: f32, speed: f32, centre: vec3<f32>, falloff: f32) -> f32 {
+	var p: vec3<f32> = (at / noise_size);
+	var t: f32 = (time * speed);
+	var n: f32 = ((vnoise((p + vec3<f32>(0.0, (t * 0.6), 0.0))) * 0.6) + (vnoise(((p * 2.6) - vec3<f32>(t, 0.0, (t * 0.5)))) * 0.4));
+	var hot: f32 = mix(1.0, smoothstep(((1.0 - coverage) - 0.25), ((1.0 - coverage) + 0.3), n), noise_amount);
+	if ((falloff > 0.0)) {
+		hot *= exp((-(distance(at, centre)) / falloff));
+	}
+	return ((hot * energy) * strength);
+}`,
+		includes: [`fn hash(p_in: vec3<f32>) -> f32 {
+	var p = p_in;
+	p = fract(((p * 0.3183099) + 0.1));
+	p *= 17.0;
+	return fract((((p.x * p.y) * p.z) * ((p.x + p.y) + p.z)));
+}`, `fn vnoise(x: vec3<f32>) -> f32 {
+	var i: vec3<f32> = floor(x);
+	var f: vec3<f32> = fract(x);
+	f = ((f * f) * (3.0 - (2.0 * f)));
+	return mix(mix(mix(hash(i), hash((i + vec3<f32>(1.0, 0.0, 0.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 0.0))), hash((i + vec3<f32>(1.0, 1.0, 0.0))), f.x), f.y), mix(mix(hash((i + vec3<f32>(0.0, 0.0, 1.0))), hash((i + vec3<f32>(1.0, 0.0, 1.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 1.0))), hash((i + vec3<f32>(1.0, 1.0, 1.0))), f.x), f.y), f.z);
+}`],
+	},
 } satisfies Record<string, DrawFunction>;

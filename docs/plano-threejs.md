@@ -138,8 +138,8 @@ Cada fase termina em algo que dá para abrir e ver, com um commit próprio na me
 | fase | o que entrega | está pronta quando |
 |---|---|---|
 | **0. Base** ✔ | a pasta `web/`; conversor, exportador e comparador dentro do projeto | um comando refaz tudo o que é gerado, e outro compara os 14 perfis com o Godot |
-| **1. Uma fogueira no navegador** | solver 3D, desenho, luz com sombra, `AnyFire`, `AnyFireServer`, qualidade automática | a fogueira e a tocha rodam nas duas placas, com o custo medido e a imagem ao lado da do Godot |
-| **2. Todos os fogos** | fogos 2D e a passagem de 3D para 2D, faíscas, vento, sólidos, sons, os prefabs de fogo | abrem a galeria, a tocha na mão, a fogueira e as cem tochas |
+| **1. Uma fogueira no navegador** ✔ | solver 3D, desenho, luz com sombra, `AnyFire`, `AnyFireServer`, qualidade automática | a fogueira e a tocha rodam nas duas placas, com o custo medido e a imagem ao lado da do Godot |
+| **2. Todos os fogos** ✔ | fogos 2D e a passagem de 3D para 2D, faíscas, vento, sólidos, sons, os prefabs de fogo | abrem a galeria, a tocha na mão, a fogueira e as cem tochas |
 | **3. Coisas que queimam** | `AnyFireBurnable`, carvão, água | abrem os objetos, a casa e o lança-chamas, com os tempos de queima do Godot |
 | **4. Explosões** | explosão, partículas, bola de fogo, barril, adaptador de física | abrem a explosão e a bola de fogo |
 | **5. Sem WebGPU** | chama de ruído e queima na CPU | as nove cenas abrem em WebGL 2 |

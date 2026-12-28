@@ -1741,6 +1741,139 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `,
 	},
+	sparks: {
+		bindings: [{"group":0,"binding":0,"kind":"uniform"},{"group":0,"binding":2,"kind":"read_write"},{"group":0,"binding":1,"kind":"texture","dim":"3d","sampler":true},{"group":0,"binding":3,"kind":"image","dim":"2d","format":"rgba32float","access":"write"}],
+		code: `struct Params {
+	clock: vec4<f32>,
+	range: vec4<f32>,
+	birth: vec4<f32>,
+	motion: vec4<f32>,
+	extents: vec4<f32>,
+	burst: vec4<f32>,
+	wind: vec4<f32>,
+	frame_x: vec4<f32>,
+	frame_y: vec4<f32>,
+	frame_z: vec4<f32>,
+	box_x: vec4<f32>,
+	box_y: vec4<f32>,
+	box_z: vec4<f32>,
+	turn_x: vec4<f32>,
+	turn_y: vec4<f32>,
+	turn_z: vec4<f32>,
+	colors: array<vec4<f32>, 8>,
+}
+@group(0) @binding(0) var<uniform> P: Params;
+struct State {
+	data: array<vec4<f32>>,
+}
+@group(0) @binding(2) var<storage, read_write> S: State;
+@group(0) @binding(1) var velocity_tex: texture_3d<f32>;
+@group(0) @binding(101) var velocity_tex_s: sampler;
+@group(0) @binding(3) var picture: texture_storage_2d<rgba32float, write>;
+var<private> gl_GlobalInvocationID: vec3<u32>;
+
+fn spark_hash(n_in: u32) -> f32 {
+	var n = n_in;
+	n = ((n << 13u) ^ n);
+	n = ((n * (((n * n) * 15731u) + 789221u)) + 1376312589u);
+	return (f32((n & 0x7fffffffu)) / 2147483647.0);
+}
+
+fn spark_luck(n: u32) -> vec3<f32> {
+	return vec3<f32>(spark_hash(n), spark_hash((n + 71u)), spark_hash((n + 139u)));
+}
+
+fn spark_birth(n: u32, ball: bool) -> vec3<f32> {
+	var r: vec3<f32> = ((spark_luck(n) * 2.0) - 1.0);
+	if (ball) {
+		r /= max(length(r), 0.6);
+	}
+	return r;
+}
+
+fn spark_launch(r: vec3<f32>, luck: vec3<f32>, burst: vec3<f32>, speed: f32, radial: f32) -> vec3<f32> {
+	var up: vec3<f32> = (vec3<f32>((r.x * 0.5), (0.4 + luck.y), (r.z * 0.5)) * speed);
+	var out_dir: vec3<f32> = normalize(((r + vec3<f32>(0.0, 0.35, 0.0)) + vec3<f32>(1e-4)));
+	return ((up + (burst * (0.3 + luck.z))) + ((out_dir * radial) * (0.25 + luck.z)));
+}
+
+fn spark_stir(p: vec3<f32>, t: f32) -> vec3<f32> {
+	return (vec3<f32>((sin(((p.y * 1.7) + (t * 1.3))) + cos(((p.z * 2.3) - t))), (sin(((p.z * 1.9) - (t * 0.7))) * 0.6), (sin(((p.x * 2.1) + (t * 0.9))) + cos(((p.y * 1.3) + (t * 1.1))))) * 0.5);
+}
+
+fn spark_fly(p: vec3<f32>, v_in: vec3<f32>, wind: vec3<f32>, field: vec3<f32>, inside: f32, eddy: f32, speed: f32, gravity: f32, time: f32, dt: f32) -> vec3<f32> {
+	var v = v_in;
+	var whirl: vec3<f32> = (spark_stir((p / max(eddy, 0.02)), (time * 2.0)) * speed);
+	var air: vec3<f32> = ((wind + (whirl * 0.6)) + vec3<f32>(0.0, (speed * 0.45), 0.0));
+	air = mix(air, (field + (whirl * 0.35)), inside);
+	var follow: f32 = select(4.0, 1.2, (gravity > 1.0));
+	v = mix(air, v, exp((-(follow) * dt)));
+	v.y -= (gravity * dt);
+	return v;
+}
+
+fn rows(x: vec4<f32>, y: vec4<f32>, z: vec4<f32>, p: vec4<f32>) -> vec3<f32> {
+	return vec3<f32>(dot(x, p), dot(y, p), dot(z, p));
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+	gl_GlobalInvocationID = gid;
+	var i: u32 = gl_GlobalInvocationID.x;
+	if ((i >= u32(P.range.x))) {
+		return;
+	}
+	var at: u32 = (u32(P.range.y) + i);
+	var a: vec4<f32> = S.data[(at * 3u)];
+	var b: vec4<f32> = S.data[((at * 3u) + 1u)];
+	var c: vec4<f32> = S.data[((at * 3u) + 2u)];
+	var dt: f32 = P.clock.x;
+	var mine: f32 = ((f32(i) / P.range.x) * (1.0 - P.wind.w));
+	var was: f32 = P.clock.z;
+	var is: f32 = P.clock.w;
+	var born: bool = select(((mine >= was) || (mine < is)), ((mine >= was) && (mine < is)), (is > was));
+	if ((P.range.w > 0.5)) {
+		c.y = 0.0;
+	} else if (born) {
+		var n: u32 = ((i * 7919u) + (u32(P.range.z) * 31u));
+		var r: vec3<f32> = spark_birth(n, (P.birth.y > 0.5));
+		var luck: vec3<f32> = spark_luck((n + 977u));
+		var p: vec3<f32> = rows(P.frame_x, P.frame_y, P.frame_z, vec4<f32>((r * P.extents.xyz), 1.0));
+		p.y = max(p.y, ((2.0 * P.birth.z) - p.y));
+		a = vec4<f32>(p, 0.0);
+		b = vec4<f32>(spark_launch(r, luck, P.burst.xyz, P.motion.x, P.motion.z), (P.burst.w * (0.45 + (luck.y * 0.9))));
+		c = vec4<f32>((0.6 + (luck.z * 0.8)), select(0.0, 1.0, (luck.x < P.birth.x)), 0.0, 0.0);
+	} else if ((c.y > 0.5)) {
+		a.w += (dt / P.birth.w);
+		var field: vec3<f32> = vec3<f32>(0.0);
+		var inside: f32 = 0.0;
+		if ((P.extents.w > 0.0)) {
+			var uvw: vec3<f32> = rows(P.box_x, P.box_y, P.box_z, vec4<f32>(a.xyz, 1.0));
+			var edge: vec3<f32> = min(uvw, (1.0 - uvw));
+			inside = (smoothstep(0.0, 0.06, min(edge.x, min(edge.y, edge.z))) * P.extents.w);
+			field = rows(P.turn_x, P.turn_y, P.turn_z, vec4<f32>(textureSampleLevel(velocity_tex, velocity_tex_s, uvw, 0.0).xyz, 0.0));
+		}
+		var v: vec3<f32> = spark_fly(a.xyz, b.xyz, P.wind.xyz, field, inside, P.motion.w, P.motion.x, P.motion.y, P.clock.y, dt);
+		a = vec4<f32>((a.xyz + (v * dt)), a.w);
+		b = vec4<f32>(v, b.w);
+		if ((a.w >= c.x)) {
+			c.y = 0.0;
+		}
+	}
+	S.data[(at * 3u)] = a;
+	S.data[((at * 3u) + 1u)] = b;
+	S.data[((at * 3u) + 2u)] = c;
+	var left: f32 = select(0.0, clamp((1.0 - (a.w / c.x)), 0.0, 1.0), (c.y > 0.5));
+	var k: f32 = (left * 7.0);
+	var low: i32 = i32(min(floor(k), 6.0));
+	var color: vec3<f32> = mix(P.colors[low].xyz, P.colors[(low + 1)].xyz, (k - f32(low)));
+	var spot: vec2<i32> = vec2<i32>((i32((at % 256u)) * 4), i32((at / 256u)));
+	textureStore(picture, spot, vec4<f32>(a.xyz, left));
+	textureStore(picture, (spot + vec2<i32>(1, 0)), b);
+	textureStore(picture, (spot + vec2<i32>(2, 0)), vec4<f32>(color, 0.0));
+}
+`,
+	},
 	vel_curl: {
 		bindings: [{"group":0,"binding":0,"kind":"uniform"},{"group":0,"binding":1,"kind":"texture","dim":"3d"},{"group":0,"binding":2,"kind":"image","dim":"3d","format":"rgba16float","access":"write"}],
 		code: `struct Params {

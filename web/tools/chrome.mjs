@@ -22,7 +22,7 @@ function integrated() {
 }
 
 export async function open({ root, url = '/', size = [1280, 720], gpu = 'dedicada', webgpu = true, flags = [], define = {} } = {}) {
-	const server = await createServer({ ...settings(path.resolve(WEB, root)), configFile: false, logLevel: 'error', define, server: { ...settings(path.resolve(WEB, root)).server, port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+	const server = await createServer({ ...settings(path.resolve(WEB, root)), configFile: false, logLevel: 'error', define, server: { ...settings(path.resolve(WEB, root)).server, port: 0, host: '127.0.0.1', hmr: false, watch: null, forwardConsole: false } });
 	await server.listen();
 	const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'anyfire-chrome-'));

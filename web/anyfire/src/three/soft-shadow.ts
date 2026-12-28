@@ -1,10 +1,18 @@
-// The shadows of a flame. A flame is a wide source: the further something is from what throws the
-// shadow, the softer its edge. The usual filter of three.js blurs by a fixed number of texels, with
-// five samples; this one blurs by the size of the flame, with up to sixteen.
-import { abs, cross, cubeTexture, float, Fn, interleavedGradientNoise, Loop, max, normalize, reference, renderGroup, screenCoordinate, vec3, vogelDiskSample } from 'three/tsl';
+// The shadows of a flame. A flame is a wide source: the nearer to it what throws the shadow, and the
+// further what receives it, the softer the edge. The usual filter of three.js blurs by a fixed number
+// of texels, with five samples; this one looks for what is in the way, and blurs by as much as a
+// flame of this size would.
+//
+// A blur this wide would darken the ground by itself: seen from a low flame, two points of the floor
+// next to each other are at very different distances. So each sample is compared with where its own
+// ray meets the plane of the surface, and no more than a hair of bias is needed.
+import { abs, cross, cubeTexture, dot, float, Fn, fract, interleavedGradientNoise, Loop, max, mix, normalize, normalWorldGeometry, reference, renderGroup, screenCoordinate, sqrt, vec2, vec3, vogelDiskSample } from 'three/tsl';
 import type { Node } from './tsl.js';
 
 const NARROWEST = 0.004;
+const PROBES = 6;
+/** What stands closer to the surface than this (share of the way from the flame) is touching it. */
+const CLOSE = 0.86;
 
 /** `shadow.radius` holds the radius of the flame, in metres. */
 export const flameShadow = (samples: number): Node => (Fn as Node)(({ depthTexture, bd3D, distance, shadow }: Record<string, Node>) => {
@@ -12,19 +20,48 @@ export const flameShadow = (samples: number): Node => (Fn as Node)(({ depthTextu
 	const near = of('near', 'float', shadow.camera);
 	const far = of('far', 'float', shadow.camera);
 	const range = far.sub(near);
-	const a = far.div(range).add(of('bias', 'float', shadow)).toConst();
-	const b = near.mul(far).div(range.mul(distance)).toConst();
-	const wide = of('radius', 'float', shadow).mul(0.55).div(distance).clamp(NARROWEST, samples * 0.0021).toConst();      // (as wide as the samples can hide)
+	const a = far.div(range).toConst();
+	const b = near.mul(far).div(range).toConst();
+	const n: Node = normalWorldGeometry;
+	const plane = (dot(n, bd3D) as Node).mul(distance).toConst();
 	const way: Node = abs(bd3D);
 	const side: Node = (normalize(cross(bd3D, way.x.greaterThan(way.z).select(vec3(0, 1, 0), vec3(1, 0, 0)))) as Node).toConst();
 	const up: Node = (cross(bd3D, side) as Node).toConst();
-	const turn = (interleavedGradientNoise(screenCoordinate.xy) as Node).mul(6.28318530718).toConst();
-	const lit = (float(0) as Node).toVar();
-	(Loop as Node)(samples, ({ i }: { i: Node }) => {
-		const at: Node = (vogelDiskSample as Node)(i, samples, turn);
-		const to = bd3D.add(side.mul(at.x).add(up.mul(at.y)).mul(wide)).toConst();
+	const noise: Node = (interleavedGradientNoise(screenCoordinate.xy) as Node).toConst();
+	const turn = noise.mul(6.28318530718).toConst();
+	// 1 where nothing is closer to the flame than this share of the way to the surface
+	const free = (at: Node, spread: Node, share: Node | number): Node => {
+		const to = bd3D.add(side.mul(at.x).add(up.mul(at.y)).mul(spread)).toConst();
+		const facing: Node = (dot(n, to) as Node).toConst();
+		const meets = (abs(facing) as Node).greaterThan(0.01).select(plane.div(facing), distance).clamp(distance.mul(0.3), distance.mul(3));
 		const t: Node = (abs(to) as Node).toConst();
-		lit.addAssign((cubeTexture(depthTexture, to) as Node).compare(a.sub(b.div(max(t.x, t.y, t.z)))));
+		const depth = (max(t.x, t.y, t.z) as Node).mul(meets.mul(share).sub(0.002));
+		return (cubeTexture(depthTexture, to) as Node).compare(a.sub(b.div(depth)));
+	};
+	// How many of a few rays to the flame are blocked, and how far from it. The map can only be asked
+	// whether something is closer than a given distance: each ray asks about a different one, and the
+	// share of them that says yes tells the average.
+	const flame = of('radius', 'float', shadow).mul(0.8).div(distance).max(NARROWEST).toConst();
+	const blocked = (float(0) as Node).toVar();
+	const early = (float(0) as Node).toVar();
+	(Loop as Node)(PROBES, ({ i }: { i: Node }) => {
+		const at = (vogelDiskSample as Node)(i, PROBES, turn).toConst();
+		blocked.addAssign((float(1) as Node).sub(free(at, flame, CLOSE)));
+		early.addAssign((float(1) as Node).sub(free(at, flame, (fract((float(i) as Node).mul(0.618034).add(noise)) as Node).mul(CLOSE))));
 	});
-	return lit.div(samples);
+	const where = (float(1) as Node).sub(early.div(blocked.max(0.001))).mul(CLOSE).clamp(0.12, CLOSE).toConst();
+	// (no wider than this many samples can hide)
+	const wide = flame.mul((float(1) as Node).sub(where).div(where)).clamp(NARROWEST, samples * 0.011);
+	// Right behind an object the shadow is sharp: nothing was found but what touches the surface.
+	const open = blocked.div(PROBES).mul(2.5).min(1).toConst();
+	const spread = (mix(float(NARROWEST), wide, open) as Node).toConst();
+	const lit = (float(0) as Node).toVar();
+	(Loop as Node)(samples, ({ i }: { i: Node }) => { lit.addAssign(free((vogelDiskSample as Node)(i, samples, turn), spread, 0.996)); });
+	// (three.js draws the back faces into the shadow map: at the foot of an object the samples that fall
+	// a little short of it miss them, and light would leak in. The one in the middle does not. It needs
+	// some slack where the light only grazes the surface: there one texel covers a long stretch of it.)
+	const facing: Node = (abs(dot(n, bd3D)) as Node).max(0.1).toConst();
+	const slope = (sqrt((float(1) as Node).sub(facing.mul(facing))) as Node).div(facing);
+	const slack = (float(0.997) as Node).sub(slope.div(of('mapSize', 'vec2', shadow).x));
+	return lit.div(samples).mul(mix(free(vec2(0, 0), float(0), slack), float(1), open));
 });

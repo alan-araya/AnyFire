@@ -29,6 +29,9 @@ const CASES := {
 	"torch_swing": {"profile": "torch", "steps": 90, "move": "swing", "wind": [1.2, 0.0, 0.4]},
 	"fireball_fly": {"profile": "fireball", "steps": 60, "move": "fly"},
 	"campfire_solids": {"profile": "campfire", "steps": 90, "props": {"floor_enabled": true, "size": 0.8}, "wind": [2.0, 0.0, 0.0], "solids": true},
+	"campfire_sparks": {"profile": "campfire", "steps": 90, "props": {"floor_enabled": true}, "sparks": true},
+	"rocket_sparks": {"profile": "rocket", "steps": 60, "sparks": true},
+	"embers": {"profile": "campfire", "steps": 90, "prefab": "campfire"},
 	"card_torch": {"profile": "torch", "steps": 90, "card": true},
 	"card_campfire": {"profile": "campfire", "steps": 90, "card": true},
 	"card_candle": {"profile": "candle", "steps": 90, "card": true},
@@ -116,7 +119,7 @@ func _build() -> void:
 	_fire.profile = p
 	_fire.mode = AnyFire.Mode.CARD if _d.has("card") else AnyFire.Mode.VOLUME
 	_fire.seed = 7
-	_fire.sparks_enabled = false
+	_fire.sparks_enabled = _d.has("sparks")
 	_fire.shadow_enabled = false
 	for k: String in _d.get("props", {}):
 		_fire.set(k, _d.props[k])
@@ -161,6 +164,18 @@ func _build() -> void:
 	server.time = 0.0
 	server._acc = 0.0
 	server.view_step = 1.0
+	if _d.has("prefab"):
+		# o prefab inteiro, com o modelo e as brasas; o fogo é o dele
+		var made := (load("res://addons/anyfire/prefabs/%s.tscn" % _d.prefab) as PackedScene).instantiate()
+		_fire.free()
+		_fire = made.get_node("Fire")
+		_fire.mode = AnyFire.Mode.VOLUME
+		_fire.seed = 7
+		_fire.sparks_enabled = false
+		_fire.shadow_enabled = false
+		_fire.loop_sound = null
+		_world.add_child(made)
+		return
 	_world.add_child(_fire)
 
 
@@ -181,6 +196,9 @@ func _frame() -> void:
 	if _world == null:
 		_next()
 		return
+	if _d.has("sparks") and _fire._sparks != null and not _fire._sparks.use_fixed_seed:
+		_fire._sparks.use_fixed_seed = true
+		_fire._sparks.seed = 5
 	_collect()
 	if _world == null:
 		return
@@ -250,7 +268,7 @@ func _save_case(rd: RenderingDevice, server: AnyFireServer, param_bytes: int) ->
 	_save(dir, "gas.bin", _gas(rd, server))
 	if not _early.is_empty():
 		_save(dir, "gas_early.bin", _early)
-	var info := {"case": _case, "profile": _d.profile, "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"),
+	var info := {"case": _case, "profile": _d.profile, "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"), "prefab": _d.get("prefab", ""), "sparks": _d.has("sparks"),
 		"props": _d.get("props", {}), "wind": _d.get("wind", [0.0, 0.0, 0.0]), "solids": _d.has("solids"), "track": _track,
 		"view": [root.size.x, root.size.y], "camera": {"position": _list(_cam.position), "fov": _cam.fov, "near": _cam.near, "far": _cam.far,
 			"basis": [_list(_cam.basis.x), _list(_cam.basis.y), _list(_cam.basis.z)]}}

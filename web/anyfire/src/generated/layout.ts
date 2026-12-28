@@ -74,3 +74,25 @@ export const BURN = {
 	req: 56,
 	floats: 120,
 } as const;
+
+/** Params of sparks.glsl: the sparks of one fire. */
+export const SPARKS = {
+	clock: 0,
+	range: 4,
+	birth: 8,
+	motion: 12,
+	extents: 16,
+	burst: 20,
+	wind: 24,
+	frameX: 28,
+	frameY: 32,
+	frameZ: 36,
+	boxX: 40,
+	boxY: 44,
+	boxZ: 48,
+	turnX: 52,
+	turnY: 56,
+	turnZ: 60,
+	colors: 64,
+	floats: 96,
+} as const;

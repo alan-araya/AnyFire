@@ -1,11 +1,11 @@
 // As mesmas cenas do godot/tools/cross/medir.gd, montadas com os nós do pacote. Serve para comparar a
 // imagem e, principalmente, os parâmetros que cada nó calcula: é a conferência da lógica em TypeScript.
-import { AmbientLight, Color, Mesh, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
-import { AnyFire, AnyFireCollider, AnyFireServer, type AnyFireProps } from 'anyfire';
+import { AmbientLight, Color, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
+import { AnyFire, AnyFireCollider, AnyFireServer, type AnyFireProps, type PrefabName } from 'anyfire';
 import { VOLUME } from '../anyfire/src/generated/layout.js';
 
 interface Info {
-	case: string; profile: string; steps: number; param_bytes: number; t0: number; seed: number; card: boolean; props: Record<string, unknown>; wind: number[]; solids: boolean;
+	case: string; profile: string; steps: number; param_bytes: number; t0: number; seed: number; card: boolean; prefab: string; sparks: boolean; props: Record<string, unknown>; wind: number[]; solids: boolean;
 	track: number[][]; view: number[]; camera: { position: number[]; fov: number; near: number; far: number; basis: number[][] }; ground: { y: number; size: number };
 	material: Record<string, number>; emission: number; lights: { position: number[]; energy: number }[];
 }
@@ -55,10 +55,17 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 		camera.quaternion.setFromRotationMatrix(camera.matrix);
 	};
 	server?.dispose();
-	server = new AnyFireServer(renderer, scene, camera, { quality: 'high', maxShadows: options.shadows ? 1 : 0 });
+	server = new AnyFireServer(renderer, scene, camera, { assets: '/anyfire/', sound: false, quality: 'high', maxShadows: options.shadows ? 1 : 0 });
 	server.wind.set(...(info.wind as [number, number, number]));
 	const props = Object.fromEntries(Object.entries(info.props).map(([k, v]) => [camel(k), v])) as Partial<AnyFireProps>;
-	const fire = new AnyFire({ profile: info.profile as never, mode: info.card ? 'card' : 'volume', seed: info.seed, sparksEnabled: false, shadowEnabled: options.shadows ?? false, ...props });
+	const settings: Partial<AnyFireProps> = { mode: info.card ? 'card' : 'volume', seed: info.seed, sparksEnabled: info.sparks, shadowEnabled: options.shadows ?? false, ...props };
+	let fire: AnyFire;
+	let moved: Object3D;
+	if (info.prefab) {
+		const made = await server.prefab(info.prefab as PrefabName);
+		fire = Object.assign(made.fire, settings);
+		moved = made;
+	} else moved = fire = new AnyFire({ profile: info.profile as never, ...settings });
 	if (info.solids) {
 		const ball = new AnyFireCollider({ shape: 'sphere', radius: 0.16 });
 		ball.position.set(0.25, 0.75, 0);
@@ -67,7 +74,7 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 		wall.rotation.y = 0.4;
 		scene.add(ball, wall);
 	}
-	scene.add(fire);
+	scene.add(moved);
 	await server.ready;
 
 	// espia o que o nó manda para a GPU
@@ -78,14 +85,14 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 		spy.cards.sim.step = (d, ...rest) => { sent.push(d.slice(0, 64)); step(d, ...rest); };
 	} else {
 		const put = spy.gpu.params.bind(spy.gpu);
-		spy.gpu.params = (d) => { sent.push(d.slice()); return put(d); };
+		spy.gpu.params = (d) => { if (d.length === VOLUME.floats) sent.push(d.slice()); return put(d); };
 	}
 	// o primeiro passo gravado já tinha um passo de relógio
 	const dt = 1 / 60;
 	server.time = info.t0 - (info.card ? 0 : dt);
 	for (let k = 0; k < info.steps; k++) {
 		place(k);
-		fire.position.set(...(info.track[k] as [number, number, number]));
+		if (!info.prefab) fire.position.set(...(info.track[k] as [number, number, number]));
 		server.update(dt);
 		// (a leitura da luz chega alguns quadros depois, como no Godot)
 		if (k % 2 === 1) await settled();

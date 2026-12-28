@@ -1,4 +1,5 @@
 // Repete no navegador os passos gravados pelo Godot (godot/tools/cross/medir.gd) e compara o gás.
+import { CardSim } from '../anyfire/src/core/cards.js';
 import { Gpu } from '../anyfire/src/core/gpu.js';
 import { Volume } from '../anyfire/src/core/volume.js';
 import { VOLUME } from '../anyfire/src/generated/layout.js';
@@ -65,6 +66,7 @@ const ready = start();
 /** Roda os passos gravados; `at` recebe o gás em cada instante pedido. */
 async function play(gpu: Gpu, info: Info, params: Float32Array, stops: number[]) {
 	const floats = info.param_bytes / 4;
+	if (info.card) return playCard(gpu, info, params, stops);
 	const v = new Volume(gpu, info.cells as [number, number, number]);
 	const out: Uint16Array[] = [];
 	for (let i = 0; i < info.steps; i++) {
@@ -72,6 +74,23 @@ async function play(gpu: Gpu, info: Info, params: Float32Array, stops: number[])
 		if (stops.includes(i + 1)) out.push(await readTexture(gpu, v.gas));
 	}
 	v.dispose();
+	return out;
+}
+
+/** O mesmo com um fogo 2D, que é uma camada de uma textura. */
+async function playCard(gpu: Gpu, info: Info, params: Float32Array, stops: number[]) {
+	const floats = info.param_bytes / 4;
+	const layer = info.layer ?? 0;
+	const sim = new CardSim(gpu, info.cells as [number, number]);
+	const data = new Float32Array((layer + 1) * floats);
+	const out: Uint16Array[] = [];
+	for (let i = 0; i < info.steps; i++) {
+		data.set(params.subarray(i * floats, (i + 1) * floats), layer * floats);
+		sim.step(data, layer + 1, 1, i === 0 ? [layer] : [], info.iterations, 8, () => {});
+		gpu.submit();
+		if (stops.includes(i + 1)) out.push(await readTexture(gpu, sim.gas!, layer));
+	}
+	sim.dispose();
 	return out;
 }
 

@@ -1,16 +1,22 @@
-import { type Camera, DirectionalLight, Frustum, Group, type Light, Matrix4, type Object3D, type PerspectiveCamera, type Scene, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type AudioListener, type Camera, DirectionalLight, Frustum, Group, type Light, Matrix4, type Object3D, type PerspectiveCamera, type Scene, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { calibrate } from '../core/calibrate.js';
 import { Gpu, type Int3 } from '../core/gpu.js';
 import { AnyFireProfile, type ProfileSource, toLinear } from '../core/profile.js';
+import { SparkPool } from '../core/sparks.js';
 import { Volume } from '../core/volume.js';
 import type { Color3 } from '../generated/profiles.js';
 import { AnyFire, cellsFor } from './any-fire.js';
+import { Assets } from './assets.js';
+import { buildPrefab, type Prefab, type PrefabName } from './build.js';
 import { Cards } from './cards.js';
 import type { AnyFireCollider } from './collider.js';
+import type { AnyFireEmbers } from './embers.js';
 import type { AnyFireWind } from './wind.js';
 import { type FireLight, LightPool } from './lights.js';
 import { type PhysicsAdapter, SceneSolids } from './physics.js';
 import { leaveAll, settle } from './registry.js';
+import { type FireSound, Sounds } from './sounds.js';
+import { SparkView } from './spark-view.js';
 import { VolumeView } from './volume-view.js';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
@@ -25,7 +31,7 @@ const VIEW_STEPS: Record<Quality, number> = { low: 48, medium: 80, high: 128, ul
 const VIEW_BUDGET: Record<Quality, number> = { low: 60, medium: 150, high: 300, ultra: 900 };
 /** Shortest step of the ray march (cells): a GPU that runs at low quality has no time for more. */
 const VIEW_STEP: Record<Quality, number> = { low: 1.4, medium: 1, high: 0.7, ultra: 0.7 };
-const SHADOW_SAMPLES: Record<Quality, number> = { low: 7, medium: 11, high: 16, ultra: 16 };
+const SHADOW_SAMPLES: Record<Quality, number> = { low: 5, medium: 9, high: 14, ultra: 16 };
 const CARD_SIZE: Record<Quality, readonly [number, number]> = { low: [64, 96], medium: [96, 144], high: [128, 192], ultra: [192, 288] };
 
 export interface ServerOptions {
@@ -43,6 +49,12 @@ export interface ServerOptions {
 	solids?: Object3D[];
 	/** Adapter for the physics engine of your game. */
 	physics?: PhysicsAdapter;
+	/** Folder with the models and sounds of the package (`anyfire/assets`), as the browser sees it. */
+	assets?: string;
+	/** The listener of your game, if it has one. Otherwise the server puts its own on the camera. */
+	listener?: AudioListener;
+	/** Off: silent fires, and nothing to download for them. */
+	sound?: boolean;
 }
 
 const sphere = { center: new Vector3(), radius: 1 };
@@ -94,6 +106,10 @@ export class AnyFireServer {
 	/** What the fires draw: internal, the first child of the scene to be named AnyFire. */
 	readonly root = new Group();
 	readonly lights: LightPool;
+	/** Models, sounds and pictures of the package. */
+	readonly assets: Assets;
+	/** What is heard: `sounds.volume`, `sounds.enabled`. */
+	readonly sounds: Sounds;
 
 	/** @internal */ time = 0;
 	/** @internal */ frames = 0;
@@ -105,6 +121,8 @@ export class AnyFireServer {
 	/** @internal */ viewStep = 1;
 	/** @internal */ gpu: Gpu | null = null;
 	/** @internal */ cards: Cards | null = null;
+	/** @internal */ sparks: SparkPool | null = null;
+	private sparkView: SparkView | null = null;
 	/** @internal */ readonly sun = { direction: new Vector3(0, 1, 0), light: new Vector3() };
 	/** @internal */ readonly ambient = new Vector3(0.02, 0.02, 0.025);
 
@@ -120,6 +138,7 @@ export class AnyFireServer {
 	private readonly fires = new Set<AnyFire>();
 	private readonly colliders = new Set<AnyFireCollider>();
 	private readonly winds = new Set<AnyFireWind>();
+	private readonly embers = new Set<AnyFireEmbers>();
 	private readonly views: VolumeView[] = [];
 	private readonly frustum = new Frustum();
 	private readonly projection = new Matrix4();
@@ -148,6 +167,9 @@ export class AnyFireServer {
 		this.root.name = 'AnyFire';
 		scene.add(this.root);
 		this.lights = new LightPool(this.root);
+		this.assets = new Assets(options.assets ?? new URL('../../assets/', import.meta.url).href);
+		this.sounds = new Sounds(this.assets, options.listener ?? null);
+		this.sounds.enabled = options.sound ?? true;
 		if (options.maxLights !== undefined) this.lights.max = options.maxLights;
 		if (options.maxShadows !== undefined) this.lights.maxShadows = options.maxShadows;
 		this.ready = this.start();
@@ -189,6 +211,8 @@ export class AnyFireServer {
 		this.viewStep = VIEW_STEP[this.quality];
 		this.lights.samples = SHADOW_SAMPLES[this.quality];
 		this.cards = new Cards(gpu, CARD_SIZE[this.quality], this.root);
+		this.sparks = new SparkPool(gpu);
+		this.sparkView = new SparkView(this.sparks, this.root);
 	}
 
 	/** @internal */
@@ -209,6 +233,14 @@ export class AnyFireServer {
 			if (r > 0.01) h += Math.max(0, 1 - f.heatCentre(v).distanceTo(point) / (r * 2)) * 1.4;
 		}
 		return h;
+	}
+
+	/**
+	 * A fire ready to use, with its model, embers and sound: `scene.add(await server.prefab('campfire'))`.
+	 * The fire itself is in `.fire`.
+	 */
+	prefab(name: PrefabName): Promise<Prefab> {
+		return buildPrefab(name, this);
 	}
 
 	/**
@@ -278,17 +310,22 @@ export class AnyFireServer {
 		this.measureLights();
 		this.windy = this.wind.lengthSq() > 0 || this.winds.size > 0;
 		for (const f of [...this.fires]) f._advance(this, steps, DT, delta * this.timeScale);
+		for (const e of this.embers) e._glow(this, delta * this.timeScale);
 		cards.flush(steps, this.sweeps + 2, this.camera);
 		gpu.submit();
+		this.sparkView!.update();
 		this.time += steps * DT;
 
 		const wanted: FireLight[] = [];
+		const heard: FireSound[] = [];
 		let work = 0;
 		for (const f of this.fires) {
 			wanted.push(...f._lights);
+			if (f._sound.source !== null) heard.push(f._sound);
 			work += f._viewWork(this);
 		}
 		this.lights.update(wanted, this.camera, this.renderer, delta);
+		this.sounds.update(heard, this.camera, this.timeScale);
 		const step = Math.min(Math.max(work / (VIEW_BUDGET[this.quality] * 1e6), VIEW_STEP[this.quality]), 2);
 		this.viewStep += (step - this.viewStep) * (1 - Math.exp(-8 * delta));
 		this.cpuMs = performance.now() - began;
@@ -340,16 +377,18 @@ export class AnyFireServer {
 	// ---- nodes ---------------------------------------------------------------------------------------
 
 	/** @internal */
-	_join(node: AnyFire | AnyFireCollider | AnyFireWind): void {
+	_join(node: AnyFire | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
 		if (node instanceof AnyFire) this.fires.add(node);
+		else if ('coverage' in node) this.embers.add(node);
 		else if ('strength' in node) this.winds.add(node);
 		else this.colliders.add(node);
 	}
 
 	/** @internal */
-	_part(node: AnyFire | AnyFireCollider | AnyFireWind): void {
+	_part(node: AnyFire | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
 		this.fires.delete(node as AnyFire);
 		this.winds.delete(node as AnyFireWind);
+		this.embers.delete(node as AnyFireEmbers);
 		this.colliders.delete(node as AnyFireCollider);
 	}
 
@@ -466,7 +505,10 @@ export class AnyFireServer {
 		}
 		this.views.length = 0;
 		this.cards?.dispose();
+		this.sparkView?.dispose();
+		this.sparks?.dispose();
 		this.lights.dispose();
+		this.sounds.dispose();
 		this.gpu?.dispose();
 		this.root.removeFromParent();
 	}

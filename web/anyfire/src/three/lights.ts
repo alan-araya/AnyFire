@@ -31,6 +31,19 @@ export class FireLight {
 }
 
 const eye = new Vector3();
+const ahead = new Vector3();
+const to = new Vector3();
+
+/** How much of what the camera sees this light may change. */
+function weigh(l: FireLight, spread: number, flat: boolean): number {
+	to.subVectors(l.position, eye);
+	const depth = to.dot(ahead);
+	const aside = Math.sqrt(Math.max(to.lengthSq() - depth * depth, 0));
+	const near = Math.max(depth, 0);
+	// from the light to the nearest thing in the picture that it could shine on
+	const miss = Math.hypot(Math.max(aside - spread * (flat ? 1 : near), 0), Math.max(-depth, 0));
+	return l.energy * Math.max(1 - miss / l.range, 0) ** 2 * (l.range / Math.max(near, l.range * 0.4)) ** 2;
+}
 
 export class LightPool {
 	/** Most lights without shadows at the same time. */
@@ -60,10 +73,14 @@ export class LightPool {
 		if (shadow) {
 			l.castShadow = true;
 			l.shadow.mapSize.set(this.mapSize, this.mapSize);
-			l.shadow.bias = -0.001;
-			l.shadow.normalBias = 0.006;
 			// (the filter reads the plain depth of three.js: with another kind the usual one stays)
-			if (this.plainDepth) (l.shadow as unknown as { filterNode: unknown }).filterNode = this.filter ??= flameShadow(this.samples);
+			if (this.plainDepth) {
+				l.shadow.normalBias = 0.004;
+				(l.shadow as unknown as { filterNode: unknown }).filterNode = this.filter ??= flameShadow(this.samples);
+			} else {
+				l.shadow.bias = -0.001;
+				l.shadow.normalBias = 0.01;
+			}
 			l.shadow.autoUpdate = false;
 			l.shadow.needsUpdate = true;
 		}
@@ -91,15 +108,17 @@ export class LightPool {
 		// (any lighting other than the default one takes the lights from a buffer)
 		const free = (renderer.lighting as object).constructor !== Lighting;
 		eye.setFromMatrixPosition(camera.matrixWorld);
+		ahead.setFromMatrixColumn(camera.matrixWorld, 2).negate().normalize();
+		const lens = camera.projectionMatrix.elements;
+		const spread = Math.hypot(1 / lens[0]!, 1 / lens[5]!);
 		// every fire that is in the scene, lit or not: the materials compile once, before the first picture
 		const shadows = wanted.reduce((n, l) => n + Number(l.shadow), 0);
 		this.reserve(wanted.length - shadows, shadows, free);
 		const lit: FireLight[] = [];
 		for (const l of wanted) {
 			if (l.energy <= 0.001) { this.release(l); continue; }
-			const far = l.position.distanceTo(eye);
-			// how much of the picture it may change; the ones that already have a lamp keep it at a tie
-			l.rank = l.energy * (l.range / Math.max(far, l.range * 0.4)) ** 2 * (l.lamp ? 1.4 : 1);
+			// (the ones that already have a lamp keep it at a tie)
+			l.rank = weigh(l, spread, lens[15]! > 0.5) * (l.lamp ? 1.4 : 1);
 			lit.push(l);
 		}
 		lit.sort((a, b) => b.rank - a.rank);

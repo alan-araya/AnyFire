@@ -38,8 +38,6 @@ try {
 	console.log('GPU:', await page.run(() => window.gpuName()));
 	const rows = [];
 	for (const c of cases) {
-		const info = JSON.parse(fs.readFileSync(path.join(dir, c, 'info.json'), 'utf8'));
-		if (info.card) continue;
 		const r = await page.run((c) => window.run(c), c);
 		const ok = (r.early?.correlation ?? 1) >= LIMIT.correlation && Math.abs(r.end.heat) < LIMIT.total && Math.abs(r.end.soot) < LIMIT.total && !r.errors.length;
 		if (!ok) failed++;

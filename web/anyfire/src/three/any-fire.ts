@@ -1,12 +1,14 @@
 import { type Object3DEventMap, MathUtils, Matrix4, Object3D, Vector3 } from 'three';
-import { CARD, VOLUME } from '../generated/layout.js';
+import { CARD, SPARKS, VOLUME } from '../generated/layout.js';
 import { ANY_FIRE_DEFAULTS, type AnyFireProps } from '../generated/nodes.js';
 import { AnyFireProfile, T_MAX, type ProfileSource } from '../core/profile.js';
 import { PROFILES, type ProfileName } from '../generated/profiles.js';
 import { MAX_COLLIDERS } from '../core/volume.js';
 import type { Int3 } from '../core/gpu.js';
+import type { SparkRange } from '../core/sparks.js';
 import { type Batch, CardPicture } from './cards.js';
 import { FireLight } from './lights.js';
+import { FireSound, fromDb } from './sounds.js';
 import { type Joined, register, visible } from './registry.js';
 import type { AnyFireServer, Quality } from './server.js';
 import { Transform } from './transform.js';
@@ -60,6 +62,7 @@ const relative = new Transform();
 const inverse = new Transform();
 const local = new Transform();
 const params = new Float32Array(VOLUME.floats);
+const sparkParams = new Float32Array(SPARKS.floats);
 const matrix = new Matrix4();
 
 /** Cells and box of a profile at a size and quality. */
@@ -153,6 +156,18 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 	private readonly _picture = new CardPicture();
 	private _batch: Batch | null = null;
 	private readonly _cardData = new Float32Array(CARD.floats);
+
+	// sound
+	/** @internal */
+	readonly _sound = new FireSound();
+	private _loudness = 0;
+	private _meanEmission = 0;
+	private readonly _voicePitch = 0.97 + Math.random() * 0.06;
+
+	// sparks
+	private _sparks: SparkRange | null = null;
+	private _sparkSize = 0;
+	private _sparkColors: { key: string; data: Float32Array } | null = null;
 
 	// parts
 	private readonly _targets: { at: Vector3; energy: number }[] = [];
@@ -315,6 +330,7 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		this._releaseVolume();
 		this._releaseCard();
 		this._hide();
+		if (this._server) this._dropSparks(this._server);
 		this._server?._part(this);
 		this._server = null;
 	}
@@ -407,6 +423,8 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		}
 		this._draw(server, awake);
 		this._updateParts(delta);
+		this._updateSound(delta);
+		if (steps > 0) this._stepSparks(server, steps * dt);
 		if (steps > 0) this._lastPos.copy(pos);
 
 		// ---- is it over?
@@ -956,12 +974,117 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		if (moves) this._lightWait = 0;
 	}
 
+	/** The loop follows the flame: it swells and sinks a little with the light the fire gives. */
+	private _updateSound(delta: number): void {
+		const v = this._sound;
+		v.source = this.loopSound;
+		if (v.source === null) return;
+		const p = this._profile;
+		const loud = clamp(this._field ? this._field.sparkStrength() : this._strength, 0, 1);
+		this._loudness = lerp(this._loudness, loud, settle(loud > this._loudness ? 9 : 5, delta));
+		this._meanEmission = lerp(this._meanEmission, this._emission, settle(0.7, delta));
+		if (this._loudness < 0.01 && loud < 0.01) {
+			v.volume = 0;
+			return;
+		}
+		const reach = Math.max(...p.volumeSize) * this.worldSize();
+		// full level up to about one flame away, gone at some fifteen
+		v.near = clamp(0.9 + reach * 0.8, 1, 14);
+		v.far = v.near * 15;
+		// two equal fires side by side must not play in unison
+		v.pitch = this.soundPitch * this._voicePitch;
+		v.position.copy(this._place.o);
+		const swell = this._meanEmission > 0 ? clamp(this._emission / Math.max(this._meanEmission, 1e-9), 0.4, 2) : 1;
+		v.volume = fromDb(this.soundDb + 6 * (Math.sqrt(swell) - 1)) * this._loudness;
+	}
+
+	/** What the sparks of this fire have to know (see kernels/sparks.glsl). */
+	private _stepSparks(server: AnyFireServer, dt: number): void {
+		const p = this._profile;
+		const pool = server.sparks!;
+		const on = this._field ? this._field.sparkStrength() : this._strength;
+		const fed = this.sparksEnabled && p.sparks > 0 && on > 0.02;
+		const amount = Math.max(1, Math.floor(p.sparks * p.sparkLife));
+		if (this._sparks && (this._sparkSize !== amount || !this.sparksEnabled)) this._dropSparks(server);
+		if (!this._sparks) {
+			if (!fed) return;
+			this._sparks = pool.take(amount);
+			this._sparkSize = amount;
+			if (!this._sparks) return;
+		}
+		const r = this._sparks;
+		// the last ones are still in the air for a while
+		r.idle = fed ? 0 : r.idle + dt;
+		if (r.idle > p.sparkLife * 1.05) {
+			this._dropSparks(server);
+			return;
+		}
+		const S = SPARKS;
+		const d = sparkParams;
+		const put = (i: number, x: number, y: number, z: number, w: number) => { d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = w; };
+		const s = this.worldSize();
+		const k = 1 / Math.sqrt(s);
+		const blast = p.shape === 'blast';
+		const was = r.phase;
+		r.phase += dt / p.sparkLife;
+		if (r.phase >= 1) {
+			r.phase %= 1;
+			r.cycle = (r.cycle + 1) % 65536;
+		}
+		const frame = local;
+		const extents = TMP.a.set(...p.emitterSize).multiplyScalar(s);
+		if (this._field) {
+			this._field.sparkFrame(frame);
+			extents.copy(this._field.sparkExtents());
+		} else {
+			frame.copy(this._place);
+			if (blast) {
+				// they come out of the ball as it swells, not from where it has yet to get
+				frame.o.add(this._place.turn(TMP.b.set(...p.velocity), TMP.c).multiplyScalar(Math.min(this._age, p.duration / k) / k));
+				extents.multiplyScalar(p.swell(this._age * k)[0]);
+			}
+		}
+		const carry = this._view && this._frameReady ? 1 : 0;
+		put(S.clock, dt, server.time, was, r.phase);
+		put(S.range, r.count, r.first, r.cycle, 0);
+		put(S.birth, fed ? clamp(on, 0, 1) : 0, blast ? 1 : 0, blast && this.floorEnabled ? this._place.o.y + this.floorOffset : -1e6, p.sparkLife);
+		put(S.motion, p.sparkSpeed / k, p.sparkGravity, ((blast ? p.emitterSize[0] / Math.max(p.duration, 0.05) : p.radialVelocity) / k) * 0.5, p.eddySize * s);
+		put(S.extents, extents.x, extents.y, extents.z, carry);
+		const burst = TMP.b.set(0, 0, 0);
+		if (p.turnsWithNode) frame.turn(TMP.c.set(...p.velocity).multiplyScalar(0.8 / k), burst);
+		put(S.burst, burst.x, burst.y, burst.z, p.sparkSize * s);
+		const wind = server.windAt(this._place.o, TMP.b);
+		put(S.wind, wind.x, wind.y, wind.z, p.duration > 0 && p.duration < 0.5 ? 0.9 : 0);
+		frame.rows(d, S.frameX);
+		if (carry) {
+			relative.copy(this._frame).stretch(this._boxSize);
+			inverse.invert(relative).rows(d, S.boxX);
+			this._frame.rows(d, S.turnX);
+		}
+		const key = `${p.lutKey}|${p.sparkGlow}`;
+		if (this._sparkColors?.key !== key) {
+			const data = new Float32Array(32);
+			for (let i = 0; i < 8; i++) data.set(p.ramp(lerp(0.35, 1.15, i / 7)).map((c) => c * p.sparkGlow), i * 4);
+			this._sparkColors = { key, data };
+		}
+		d.set(this._sparkColors.data, S.colors);
+		pool.run(r, d, carry ? this._view!.volume.velocity : null);
+	}
+
+	private _dropSparks(server: AnyFireServer): void {
+		if (this._sparks) server.sparks?.give(this._sparks);
+		this._sparks = null;
+	}
+
 	private _hide(): void {
 		for (const l of this._lights) {
 			l.energy = 0;
 			this._server?.lights.release(l);
 		}
 		this._picture.visible = false;
+		this._loudness = 0;
+		this._sound.volume = 0;
+		this._server?.sounds.silence(this._sound);
 	}
 
 	/** Lets go of everything it uses. Removing it from the scene is enough for that. */

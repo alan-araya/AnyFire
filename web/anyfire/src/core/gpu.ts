@@ -271,6 +271,7 @@ export class Gpu {
 		this.used = 0;
 		if (!this.encoder) return;
 		this.open?.end();
+		this.open = null;
 		const q = this.queries;
 		if (q && !q.busy && q.used > 0) {
 			const { used } = q;
@@ -286,7 +287,6 @@ export class Gpu {
 			});
 		}
 		this.device.queue.submit([this.encoder.finish()]);
-		this.open = null;
 		this.encoder = null;
 		const buffer = this.readBuffer;
 		if (!buffer) return;

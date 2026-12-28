@@ -12,10 +12,13 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"generate": "node tools/generate.mjs",
+		"assets": "python -X utf8 tools/assets.py",
 		"check": "node tools/generate.mjs --check && tsc -p anyfire",
 		"parity": "node tools/parity.mjs",
 		"logic": "node tools/logic.mjs",
-		"bench": "node tools/bench.mjs"
+		"bench": "node tools/bench.mjs",
+		"sounds": "node tools/sounds.mjs",
+		"shots": "node tools/shots.mjs"
 	},
 	"devDependencies": {
 		"@types/three": "^0.188.0",

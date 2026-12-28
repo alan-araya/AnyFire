@@ -5,6 +5,7 @@
 //   src/generated/profiles.ts   os perfis, com o tipo e a explicação de cada campo
 //   src/generated/nodes.ts      as propriedades de cada nó, com os valores padrão
 //   src/generated/prefabs.ts    os prefabs
+//   src/generated/sounds.ts     a duração de cada som
 //
 //   npm run generate            roda antes o exportador do Godot (../shared)
 //   npm run generate -- --sem-godot   só converte, com o ../shared que já existe
@@ -13,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ENGINE, GENERATED, GODOT, KERNELS, SHADERS, SHARED } from './paths.mjs';
+import { ENGINE, GENERATED, GODOT, KERNELS, PACKAGE, SHADERS, SHARED, WEB } from './paths.mjs';
 import { parseFile } from './glsl.mjs';
 import { functions, kernel } from './wgsl.mjs';
 
@@ -38,9 +39,14 @@ const shared = (f) => JSON.parse(fs.readFileSync(path.join(SHARED, f), 'utf8'));
 
 // ---------------------------------------------------------------- 2. kernels
 
+// Os do addon e os que só o navegador precisa: lá, o próprio Godot faz o trabalho (as partículas). Eles
+// incluem os arquivos de funções do addon, que valem para as duas engines.
+const OWN = path.join(PACKAGE, 'src/kernels');
+const findKernel = (name, from) => [path.join(path.dirname(from), name), path.join(SHADERS, name)].find((f) => fs.existsSync(f));
+const readKernel = (f) => parseFile(path.join(fs.existsSync(path.join(KERNELS, f)) ? KERNELS : OWN, f), { find: findKernel });
 const kernels = [];
-for (const f of fs.readdirSync(KERNELS).filter((x) => x.endsWith('.glsl')).sort()) {
-	const { code, bindings } = kernel(parseFile(path.join(KERNELS, f)));
+for (const f of [KERNELS, OWN].flatMap((d) => fs.readdirSync(d)).filter((x) => x.endsWith('.glsl')).sort()) {
+	const { code, bindings } = kernel(readKernel(f));
 	kernels.push(`\t${f.slice(0, -5)}: {\n\t\tbindings: ${JSON.stringify(bindings)},\n\t\tcode: ${quote(code)},\n\t},`);
 }
 files['kernels.ts'] = `${HEAD('godot/addons/anyfire/shaders/compute')}
@@ -81,7 +87,7 @@ function layout(members) {
 	return { ...out, floats: at };
 }
 const block = (file, name) => {
-	const prog = parseFile(path.join(KERNELS, file));
+	const prog = readKernel(file);
 	return prog.blocks.find((b) => b.struct === name)?.members ?? prog.structs.find((s) => s.name === name).members;
 };
 const show = (name, doc, o) => `/** ${doc} */\nexport const ${name} = {\n${Object.entries(o).map(([k, v]) => `\t${k}: ${v},`).join('\n')}\n} as const;\n`;
@@ -90,7 +96,8 @@ files['layout.ts'] = `${HEAD('godot/addons/anyfire/shaders/compute')}//
 
 ${show('VOLUME', 'Params of vol_common.glslinc: one simulated box.', layout(block('gas_react.glsl', 'Params')))}
 ${show('CARD', 'struct Card of card_common.glslinc: one 2D fire.', layout(block('card_react.glsl', 'Card')))}
-${show('BURN', 'Params of burn_step.glsl: one burning object.', layout(block('burn_step.glsl', 'Params')))}`;
+${show('BURN', 'Params of burn_step.glsl: one burning object.', layout(block('burn_step.glsl', 'Params')))}
+${show('SPARKS', 'Params of sparks.glsl: the sparks of one fire.', layout(block('sparks.glsl', 'Params')))}`;
 
 // ---------------------------------------------------------------- 4. funções de desenho
 
@@ -100,6 +107,8 @@ const find = (name) => path.join(SHADERS, path.basename(name));
 const DRAW = [
 	{ file: 'anyfire_volume_march.gdshaderinc', prefix: 'volume_', entries: ['march'], freeze: { share_quad: true } },
 	{ file: 'anyfire_card_flame.gdshaderinc', prefix: 'card_', entries: ['card_point', 'card_flame'] },
+	{ file: 'anyfire_spark_motion.gdshaderinc', prefix: 'spark_', entries: ['spark_corner', 'spark_shape'] },
+	{ file: 'anyfire_ember_glow.gdshaderinc', prefix: 'ember_', entries: ['ember_glow'] },
 ];
 const draw = [];
 for (const d of DRAW) {
@@ -247,7 +256,25 @@ ${Object.entries(prefabs).map(([k, v]) => `\t${k}: ${JSON.stringify(v)} as NodeD
 export type PrefabName = keyof typeof PREFABS;
 `;
 
-// ---------------------------------------------------------------- 6. gravar ou conferir
+// ---------------------------------------------------------------- 6. sons
+
+const assets = JSON.parse(fs.readFileSync(path.join(WEB, 'tools/assets.json'), 'utf8'));
+files['sounds.ts'] = `${HEAD('web/tools/assets.json')}
+export interface SoundInfo {
+	/** Length of the original (s). */
+	seconds: number;
+	/** A loop: the file has this many seconds of it repeated before and after. */
+	loop?: number;
+}
+
+export const SOUNDS = {
+${Object.entries(assets.sounds).map(([k, v]) => `\t${k}: ${JSON.stringify(v)},`).join('\n')}
+} satisfies Record<string, SoundInfo>;
+
+export type SoundName = keyof typeof SOUNDS;
+`;
+
+// ---------------------------------------------------------------- 7. gravar ou conferir
 
 const old = [];
 for (const [name, text] of Object.entries(files)) {
@@ -265,12 +292,16 @@ const stale = Object.entries(shared('sources.json')).filter(([f, hash]) => {
 	return !fs.existsSync(file) || crypto.createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r/g, '')).digest('hex') !== hash;
 }).map(([f]) => f);
 
+const dull = Object.entries(assets.sources).filter(([f, hash]) => {
+	const file = path.join(GODOT, f);
+	return !fs.existsSync(file) || crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== hash;
+}).map(([f]) => f);
+
 if (checking) {
+	if (dull.length) console.error('Modelos, texturas ou sons que mudaram no Godot (rode `npm run assets`): ' + dull.join(', '));
 	if (old.length) console.error('Desatualizados em web/anyfire/src/generated: ' + old.join(', '));
 	if (stale.length) console.error('Mudaram no Godot depois da última exportação: ' + stale.join(', '));
-	if (old.length || stale.length) {
-		console.error('Rode `npm run generate` em web/ e grave o resultado.');
-		process.exit(1);
-	}
+	if (old.length || stale.length) console.error('Rode `npm run generate` em web/ e grave o resultado.');
+	if (old.length || stale.length || dull.length) process.exit(1);
 	console.log(`Tudo em dia: ${Object.keys(files).length} arquivos gerados, ${Object.keys(shared('sources.json')).length} fontes do Godot.`);
 } else console.log(old.length ? 'Refeitos: ' + old.join(', ') : 'Nada mudou.');
