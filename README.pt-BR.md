@@ -16,7 +16,7 @@ quando você balança a tocha, contorna a coluna, ilumina a parede ao lado e põ
 
 Neste repositório:
 
-- **o addon** ([`addons/anyfire`](addons/anyfire/README.md), em inglês): não depende de mais nada, licença MIT, 14 prefabs
+- **o addon** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md), em inglês): não depende de mais nada, licença MIT, 14 prefabs
   prontos para copiar para o seu projeto;
 - **nove cenas** que mostram o addon em uso, com menu em inglês, português e espanhol;
 - **Dracarys**, onde tudo começou: um dragão numa simulação de 14 milhões de células e um corredor de castelo com dez
@@ -26,7 +26,8 @@ Neste repositório:
 
 ## Usar no seu projeto
 
-1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `addons/anyfire` para o seu projeto.
+1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `godot/addons/anyfire` para a pasta `addons` do seu
+   projeto.
 2. Arraste um prefab de `addons/anyfire/prefabs` para uma cena 3D. Ele já queima ali mesmo, no editor.
 
 Não tem autoload nem compositor, e não precisa mexer na câmera. Por código:
@@ -48,7 +49,7 @@ bum.global_position = onde
 vida -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 ```
 
-O [README do addon](addons/anyfire/README.md) traz os nós, as configurações, os custos e as dicas (em inglês).
+O [README do addon](godot/addons/anyfire/README.md) traz os nós, as configurações, os custos e as dicas (em inglês).
 
 ![Os catorze prefabs](docs/media/anyfire-prefabs.jpg)
 
@@ -72,14 +73,14 @@ O [README do addon](addons/anyfire/README.md) traz os nós, as configurações, 
 
 ## As cenas
 
-Abra o projeto e aperte F5, ou rode `godot --path .` na pasta dele. O menu começa em inglês; troque o idioma no painel da direita.
+Abra `godot/project.godot` no editor e aperte F5, ou rode `godot --path godot` na pasta do repositório. O menu começa em inglês; troque o idioma no painel da direita.
 
 | | | |
 |---|---|---|
-| ![](assets/ui/menu/galeria.jpg)<br>**Galeria**<br>todos os fogos prontos, da vela ao foguete | ![](assets/ui/menu/tocha.jpg)<br>**Tocha na mão**<br>balance com o mouse: a chama 3D ao lado da 2D | ![](assets/ui/menu/fogueira.jpg)<br>**Fogueira**<br>uma clareira à noite, com brasas e fumaça |
-| ![](assets/ui/menu/bola.jpg)<br>**Bola de fogo**<br>jogue: ela explode, empurra e põe fogo | ![](assets/ui/menu/explosao.jpg)<br>**Explosão**<br>reação em cadeia, também em câmera lenta | ![](assets/ui/menu/objetos.jpg)<br>**Objetos em chamas**<br>clique na árvore, no feno, na carroça ou no caixote para acender; `Shift` + clique joga água |
-| ![](assets/ui/menu/casa.jpg)<br>**A casa**<br>da porta ao telhado, até sobrar só a estrutura | ![](assets/ui/menu/lanca.jpg)<br>**Lança-chamas**<br>o jato bate, contorna e põe fogo | ![](assets/ui/menu/cem.jpg)<br>**Cem tochas**<br>teste de desempenho, até 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.pt-BR.md)**<br>o dragão e a simulação grande | ![](assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/fire-physics-behind.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
+| ![](godot/assets/ui/menu/galeria.jpg)<br>**Galeria**<br>todos os fogos prontos, da vela ao foguete | ![](godot/assets/ui/menu/tocha.jpg)<br>**Tocha na mão**<br>balance com o mouse: a chama 3D ao lado da 2D | ![](godot/assets/ui/menu/fogueira.jpg)<br>**Fogueira**<br>uma clareira à noite, com brasas e fumaça |
+| ![](godot/assets/ui/menu/bola.jpg)<br>**Bola de fogo**<br>jogue: ela explode, empurra e põe fogo | ![](godot/assets/ui/menu/explosao.jpg)<br>**Explosão**<br>reação em cadeia, também em câmera lenta | ![](godot/assets/ui/menu/objetos.jpg)<br>**Objetos em chamas**<br>clique na árvore, no feno, na carroça ou no caixote para acender; `Shift` + clique joga água |
+| ![](godot/assets/ui/menu/casa.jpg)<br>**A casa**<br>da porta ao telhado, até sobrar só a estrutura | ![](godot/assets/ui/menu/lanca.jpg)<br>**Lança-chamas**<br>o jato bate, contorna e põe fogo | ![](godot/assets/ui/menu/cem.jpg)<br>**Cem tochas**<br>teste de desempenho, até 400 |
+| ![](godot/assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.pt-BR.md)**<br>o dragão e a simulação grande | ![](godot/assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/fire-physics-behind.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
 
 Cada cena mostra as suas teclas. Em todas: `Tab` próxima cena, `H` esconde a interface, `F11` tela cheia, `Esc` menu.
 O idioma e a qualidade do fogo se escolhem no menu.
@@ -131,15 +132,15 @@ Dois documentos vão mais fundo:
 
 | pasta | conteúdo |
 |---|---|
-| `addons/anyfire` | o addon: nós (`src`), shaders, prefabs, perfis, sons e modelos |
-| `scenes/anyfire`, `scripts/demos` | as nove cenas do AnyFire |
-| `scenes/menu.tscn`, `scripts/ui`, `translations` | menu, interface e idiomas |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.pt-BR.md) e o corredor das tochas, com um solver próprio |
-| `tools` | o que gera os modelos, as texturas, os sons, as cenas e as imagens, e as bancadas de teste |
+| `godot/addons/anyfire` | o addon: nós (`src`), shaders, prefabs, perfis, sons e modelos |
+| `godot/scenes/anyfire`, `godot/scripts/demos` | as nove cenas do AnyFire |
+| `godot/scenes/menu.tscn`, `godot/scripts/ui`, `godot/translations` | menu, interface e idiomas |
+| `godot/scenes/main.tscn`, `godot/scenes/corredor.tscn`, `godot/scripts`, `godot/shaders` | [Dracarys](docs/fire-physics-behind.pt-BR.md) e o corredor das tochas, com um solver próprio |
+| `godot/tools` | o que gera os modelos, as texturas, os sons, as cenas e as imagens, e as bancadas de teste |
 | `docs` | a [física do fogo](docs/fire-physics-behind.pt-BR.md), as [equações](docs/FISICA.md) e o [devblog](docs/devblog/README.md) |
 
 O [`CLAUDE.md`](CLAUDE.md) tem as regras de trabalho, os comandos de teste e o mapa arquivo a arquivo. As cenas também
-aceitam argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=pt` abre uma direto, e `--cena=list` mostra os nomes.
+aceitam argumentos: `godot --path godot -- --cena=objetos --q=ultra --lang=pt` abre uma direto, e `--cena=list` mostra os nomes.
 
 ## Créditos
 

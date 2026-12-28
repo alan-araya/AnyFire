@@ -216,7 +216,7 @@ func _measure() -> void:
 
 
 func _finish() -> void:
-	var out := str(args.get("out", "D:/Godot Global/GodotFireDemo/shots/af/lab"))
+	var out := str(args.get("out", "D:/Godot Global/GodotFireDemo/godot/shots/af/lab"))
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	var crop := float(args.get("crop", "1"))
 	for i in shots.size():

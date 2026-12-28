@@ -1,9 +1,9 @@
 {
-  "open": "D:/Godot Global/GodotFireDemo/assets/models/tora/tora.glb",
+  "open": "D:/Godot Global/GodotFireDemo/godot/assets/models/tora/tora.glb",
   "steps": [
     {"id": "textureSet.resolution", "params": {"resolution": 2048}},
     {"id": "bake.run", "params": {"ts": "all"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/tora/ref/madeira_lavrada.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/tora/ref/madeira_lavrada.png"}},
     {"id": "layer.remove", "params": {"layer": 1}},
 
     {"id": "layer.add.fill", "params": {"name": "madeira (Codex)", "roughness": 0.86, "metallic": 0.0}},
@@ -20,7 +20,7 @@
     {"id": "layer.blend", "params": {"channel": "roughness", "opacity": 0.5}},
 
     {"id": "layer.list", "params": {}},
-    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/build/modelos/tora_tex", "preset": "Godot 4 (ORM)", "format": "png", "padding": "infinite"}}
+    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/godot/build/modelos/tora_tex", "preset": "Godot 4 (ORM)", "format": "png", "padding": "infinite"}}
   ],
-  "save": "D:/Godot Global/GodotFireDemo/build/modelos/tora.tcraft"
+  "save": "D:/Godot Global/GodotFireDemo/godot/build/modelos/tora.tcraft"
 }

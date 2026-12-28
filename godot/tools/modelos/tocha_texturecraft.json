@@ -1,11 +1,11 @@
 {
-  "open": "D:/Godot Global/GodotFireDemo/build/modelos/tocha_base.glb",
+  "open": "D:/Godot Global/GodotFireDemo/godot/build/modelos/tocha_base.glb",
   "steps": [
     {"id": "textureSet.resolution", "params": {"ts": 0, "resolution": 1024}},
     {"id": "textureSet.resolution", "params": {"ts": 1, "resolution": 1024}},
     {"id": "bake.run", "params": {"ts": "all"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/tocha/ref/madeira_cabo.png"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/tocha/ref/ferro_forjado.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/tocha/ref/madeira_cabo.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/tocha/ref/ferro_forjado.png"}},
 
     {"id": "textureSet.select", "params": {"ts": 0}},
     {"id": "layer.remove", "params": {"layer": 1}},
@@ -42,7 +42,7 @@
 
     {"id": "layer.list", "params": {"ts": 0}},
     {"id": "layer.list", "params": {"ts": 1}},
-    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/build/modelos/tocha_tex", "preset": "Godot 4 (ORM)", "ts": "all", "format": "png", "padding": "infinite"}}
+    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/godot/build/modelos/tocha_tex", "preset": "Godot 4 (ORM)", "ts": "all", "format": "png", "padding": "infinite"}}
   ],
-  "save": "D:/Godot Global/GodotFireDemo/build/modelos/tocha.tcraft"
+  "save": "D:/Godot Global/GodotFireDemo/godot/build/modelos/tocha.tcraft"
 }

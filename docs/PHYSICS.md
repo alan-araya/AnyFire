@@ -9,7 +9,7 @@
 > The [Dracarys scene](fire-physics-behind.md), its port to Godot, follows that solver, its constants and its
 > scene step by step, and adds the staggered grid, ray-traced shadows and cinematic
 > post-processing. The numbers and pictures below come from that scene; the fires of the
-> [addon](../addons/anyfire/README.md) run the same physics in small boxes.
+> [addon](../godot/addons/anyfire/README.md) run the same physics in small boxes.
 
 ![The dragon breathing fire in the inferno preset](media/inferno-perfil.png)
 

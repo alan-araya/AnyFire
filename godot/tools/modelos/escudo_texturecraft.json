@@ -1,11 +1,11 @@
 {
-  "open": "D:/Godot Global/GodotFireDemo/assets/models/escudo/escudo.glb",
+  "open": "D:/Godot Global/GodotFireDemo/godot/assets/models/escudo/escudo.glb",
   "steps": [
     {"id": "textureSet.resolution", "params": {"resolution": 2048}},
     {"id": "bake.run", "params": {"ts": "all"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/escudo/ref/ferro_martelado.png"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/escudo/ref/escudo_pintura.png"}},
-    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/assets/models/escudo/ref/escudo_rebites.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/escudo/ref/ferro_martelado.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/escudo/ref/escudo_pintura.png"}},
+    {"id": "resource.import", "params": {"path": "D:/Godot Global/GodotFireDemo/godot/assets/models/escudo/ref/escudo_rebites.png"}},
     {"id": "layer.remove", "params": {"layer": 1}},
 
     {"id": "layer.add.fill", "params": {"name": "ferro martelado (Codex)", "roughness": 0.55, "metallic": 0.75}},
@@ -37,7 +37,7 @@
     {"id": "layer.blend", "params": {"channel": "metallic", "opacity": 0.6}},
 
     {"id": "layer.list", "params": {}},
-    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/build/modelos/escudo_tex", "preset": "Godot 4 (ORM)", "format": "png", "padding": "infinite"}}
+    {"id": "file.exportTextures", "params": {"dir": "D:/Godot Global/GodotFireDemo/godot/build/modelos/escudo_tex", "preset": "Godot 4 (ORM)", "format": "png", "padding": "infinite"}}
   ],
-  "save": "D:/Godot Global/GodotFireDemo/build/modelos/escudo.tcraft"
+  "save": "D:/Godot Global/GodotFireDemo/godot/build/modelos/escudo.tcraft"
 }

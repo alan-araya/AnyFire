@@ -16,7 +16,7 @@ atrás cuando agitas la antorcha, rodea la columna, ilumina la pared de al lado 
 
 En este repositorio:
 
-- **el addon** ([`addons/anyfire`](addons/anyfire/README.md), en inglés): no depende de nada más, licencia MIT, 14 prefabs
+- **el addon** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md), en inglés): no depende de nada más, licencia MIT, 14 prefabs
   listos para copiar a tu proyecto;
 - **nueve escenas** que lo muestran en acción, con menú en inglés, portugués y español;
 - **Dracarys**, donde empezó todo: un dragón en una simulación de 14 millones de celdas y un pasillo de castillo con diez
@@ -26,7 +26,8 @@ En este repositorio:
 
 ## Úsalo en tu proyecto
 
-1. Descarga [el repositorio](https://github.com/alan-araya/AnyFire) y copia la carpeta `addons/anyfire` a tu proyecto.
+1. Descarga [el repositorio](https://github.com/alan-araya/AnyFire) y copia la carpeta `godot/addons/anyfire` a la carpeta `addons` de tu
+   proyecto.
 2. Arrastra un prefab de `addons/anyfire/prefabs` a una escena 3D. Ya arde ahí mismo, en el editor.
 
 No hay autoload ni compositor, y no hace falta tocar la cámara. Por código:
@@ -48,7 +49,7 @@ bum.global_position = donde
 vida -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 ```
 
-El [README del addon](addons/anyfire/README.md) explica los nodos, los ajustes, los costes y los consejos (en inglés).
+El [README del addon](godot/addons/anyfire/README.md) explica los nodos, los ajustes, los costes y los consejos (en inglés).
 
 ![Los catorce prefabs](docs/media/anyfire-prefabs.jpg)
 
@@ -72,15 +73,15 @@ El [README del addon](addons/anyfire/README.md) explica los nodos, los ajustes, 
 
 ## Las escenas
 
-Abre el proyecto y pulsa F5, o ejecuta `godot --path .` en su carpeta. El menú empieza en inglés; cambia el idioma en el
+Abre `godot/project.godot` en el editor y pulsa F5, o ejecuta `godot --path godot` en la carpeta del repositorio. El menú empieza en inglés; cambia el idioma en el
 panel de la derecha.
 
 | | | |
 |---|---|---|
-| ![](assets/ui/menu/galeria.jpg)<br>**Galería**<br>todos los fuegos listos, de la vela al cohete | ![](assets/ui/menu/tocha.jpg)<br>**Antorcha en mano**<br>agítala con el ratón: la llama 3D junto a la 2D | ![](assets/ui/menu/fogueira.jpg)<br>**Hoguera**<br>un claro de noche, con brasas y humo |
-| ![](assets/ui/menu/bola.jpg)<br>**Bola de fuego**<br>lánzala: explota, empuja e incendia | ![](assets/ui/menu/explosao.jpg)<br>**Explosión**<br>reacción en cadena, también a cámara lenta | ![](assets/ui/menu/objetos.jpg)<br>**Objetos en llamas**<br>haz clic en un árbol, el heno, el carro o una caja para encenderlos; `Shift` + clic echa agua |
-| ![](assets/ui/menu/casa.jpg)<br>**La casa**<br>de la puerta al tejado, hasta que solo queda la estructura | ![](assets/ui/menu/lanca.jpg)<br>**Lanzallamas**<br>el chorro golpea, rodea y enciende | ![](assets/ui/menu/cem.jpg)<br>**Cien antorchas**<br>prueba de rendimiento, hasta 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.md)**<br>el dragón y la simulación grande | ![](assets/ui/menu/corredor.jpg)<br>**[Pasillo de antorchas](docs/fire-physics-behind.md#the-castle-corridor)**<br>diez antorchas volumétricas y escudos de acero | |
+| ![](godot/assets/ui/menu/galeria.jpg)<br>**Galería**<br>todos los fuegos listos, de la vela al cohete | ![](godot/assets/ui/menu/tocha.jpg)<br>**Antorcha en mano**<br>agítala con el ratón: la llama 3D junto a la 2D | ![](godot/assets/ui/menu/fogueira.jpg)<br>**Hoguera**<br>un claro de noche, con brasas y humo |
+| ![](godot/assets/ui/menu/bola.jpg)<br>**Bola de fuego**<br>lánzala: explota, empuja e incendia | ![](godot/assets/ui/menu/explosao.jpg)<br>**Explosión**<br>reacción en cadena, también a cámara lenta | ![](godot/assets/ui/menu/objetos.jpg)<br>**Objetos en llamas**<br>haz clic en un árbol, el heno, el carro o una caja para encenderlos; `Shift` + clic echa agua |
+| ![](godot/assets/ui/menu/casa.jpg)<br>**La casa**<br>de la puerta al tejado, hasta que solo queda la estructura | ![](godot/assets/ui/menu/lanca.jpg)<br>**Lanzallamas**<br>el chorro golpea, rodea y enciende | ![](godot/assets/ui/menu/cem.jpg)<br>**Cien antorchas**<br>prueba de rendimiento, hasta 400 |
+| ![](godot/assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.md)**<br>el dragón y la simulación grande | ![](godot/assets/ui/menu/corredor.jpg)<br>**[Pasillo de antorchas](docs/fire-physics-behind.md#the-castle-corridor)**<br>diez antorchas volumétricas y escudos de acero | |
 
 Cada escena muestra sus teclas. En todas: `Tab` escena siguiente, `H` oculta la interfaz, `F11` pantalla completa, `Esc` menú.
 El idioma y la calidad del fuego se eligen en el menú.
@@ -133,15 +134,15 @@ Dos documentos, en inglés, van más a fondo:
 
 | carpeta | contenido |
 |---|---|
-| `addons/anyfire` | el addon: nodos (`src`), shaders, prefabs, perfiles, sonidos y modelos |
-| `scenes/anyfire`, `scripts/demos` | las nueve escenas de AnyFire |
-| `scenes/menu.tscn`, `scripts/ui`, `translations` | menú, interfaz e idiomas |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.md) y el pasillo de antorchas, con un solver propio |
-| `tools` | lo que genera los modelos, las texturas, los sonidos, las escenas y las imágenes, y los bancos de pruebas |
+| `godot/addons/anyfire` | el addon: nodos (`src`), shaders, prefabs, perfiles, sonidos y modelos |
+| `godot/scenes/anyfire`, `godot/scripts/demos` | las nueve escenas de AnyFire |
+| `godot/scenes/menu.tscn`, `godot/scripts/ui`, `godot/translations` | menú, interfaz e idiomas |
+| `godot/scenes/main.tscn`, `godot/scenes/corredor.tscn`, `godot/scripts`, `godot/shaders` | [Dracarys](docs/fire-physics-behind.md) y el pasillo de antorchas, con un solver propio |
+| `godot/tools` | lo que genera los modelos, las texturas, los sonidos, las escenas y las imágenes, y los bancos de pruebas |
 | `docs` | la [física del fuego](docs/fire-physics-behind.md) y las [ecuaciones](docs/PHYSICS.md), en inglés, y el [devblog](docs/devblog/README.md), en portugués |
 
 [`CLAUDE.md`](CLAUDE.md) tiene las reglas de trabajo, los comandos de prueba y un mapa archivo por archivo (en portugués). Las
-escenas también aceptan argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=es` abre una directamente, y
+escenas también aceptan argumentos: `godot --path godot -- --cena=objetos --q=ultra --lang=es` abre una directamente, y
 `--cena=list` muestra los nombres.
 
 ## Créditos

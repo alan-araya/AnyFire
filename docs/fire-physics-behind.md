@@ -15,7 +15,7 @@ GPU particles carried by the fluid's own velocity field.
 **Author:** Alan Araya. The original and this port were produced by Claude Fable 5.2 in Claude Code sessions.
 
 The dragon and the castle corridor share a solver of their own, tuned for very detailed fire. The fires you can copy to
-your project are in the [addon](../addons/anyfire/README.md).
+your project are in the [addon](../godot/addons/anyfire/README.md).
 
 This page shows that big simulation as a whole: the algorithm, the things that burn, the corridor, how to run it and what
 it costs. For the equations, one by one and in plain words, with pictures with and without each step, read
@@ -69,11 +69,11 @@ The embers collide with that volume.
 
 ![The dummy after one breath, behind its shield](media/boneco.en.jpg)
 
-**Reusing a target:** each one is a prefab in `scenes/burnables/` (a `Burnable` node, the imported model
-and a `BurnableMaterial` `.tres` in `assets/burnables/`). To add a new one, model a closed mesh
+**Reusing a target:** each one is a prefab in `godot/scenes/burnables/` (a `Burnable` node, the imported model
+and a `BurnableMaterial` `.tres` in `godot/assets/burnables/`). To add a new one, model a closed mesh
 (10–30k vertices, 2–4 cm edges), duplicate a prefab and a material, tune the numbers and add it to
-`BURNABLES` in `scripts/main.gd`. The post and the shield were made with Codex (references and textures),
-Blender (`tools/modelos/*.py`) and ArtCraft TextureCraft (`tools/modelos/texturizar.sh`).
+`BURNABLES` in `godot/scripts/main.gd`. The post and the shield were made with Codex (references and textures),
+Blender (`godot/tools/modelos/*.py`) and ArtCraft TextureCraft (`godot/tools/modelos/texturizar.sh`).
 
 ## The castle corridor
 
@@ -91,10 +91,10 @@ the intermediate screenshots, is in the internal devblog ([`docs/devblog`](devbl
 
 ![The wall torch](media/corredor-tocha.jpg)
 
-The corridor is a Godot scene (`scenes/corredor.tscn`): open it in the editor to move, rotate, delete or
-duplicate torches (each one is an instance of `scenes/tocha.tscn`) and to change the walls. Every torch in
+The corridor is a Godot scene (`godot/scenes/corredor.tscn`): open it in the editor to move, rotate, delete or
+duplicate torches (each one is an instance of `godot/scenes/tocha.tscn`) and to change the walls. Every torch in
 the scene gets its own simulated flame, up to 16. To run only this scene, press F6 with it open, or run
-`godot --path . scenes/corredor.tscn`. Inside, the camera is free:
+`godot --path godot scenes/corredor.tscn`. Inside, the camera is free:
 
 | Key | Action |
 |---|---|
@@ -104,7 +104,7 @@ the scene gets its own simulated flame, up to 16. To run only this scene, press 
 | hold a mouse button | look around |
 | scroll | speed |
 
-Between the torches hang four polished steel shields (`scenes/escudo_aco.tscn`), a shadow and
+Between the torches hang four polished steel shields (`godot/scenes/escudo_aco.tscn`), a shadow and
 reflection test. Each one reflects the simulated flame of the torch across the corridor (the material
 re-runs the fire raymarch along the reflected ray), reflects the corridor (SSR and a reflection probe)
 and casts torch shadows on the wall.
@@ -117,11 +117,11 @@ Requires Godot 4.8, the Forward+ renderer and a GPU with Vulkan. Pick **Dracarys
 open one directly from the project folder:
 
 ```powershell
-godot --path . -- --cena=dragao
+godot --path godot -- --cena=dragao
 ```
 
 ```powershell
-godot --path . -- --cena=corredor
+godot --path godot -- --cena=corredor
 ```
 
 | Key | Action |
@@ -159,10 +159,10 @@ in `inferno` on the same GPU.
 
 ### Command line
 
-Project arguments come after `--` (full list at the top of `scripts/fire_app.gd`):
+Project arguments come after `--` (full list at the top of `godot/scripts/fire_app.gd`):
 
 ```powershell
-godot --path . -- --cena=dragao --q=inferno --autofire=1 --cam=ref --profile=4
+godot --path godot -- --cena=dragao --q=inferno --autofire=1 --cam=ref --profile=4
 ```
 
 `--profile=N` prints the fps, steps per second and GPU time of each stage every N seconds; with
@@ -216,7 +216,7 @@ What the three.js project does not have:
 
 | original (three.js + WebGPU) | Godot |
 |---|---|
-| TSL kernels | GLSL compute shaders (`shaders/compute/*.comp`) on the `RenderingDevice` |
+| TSL kernels | GLSL compute shaders (`godot/shaders/compute/*.comp`) on the `RenderingDevice` |
 | raymarch read the previous frame's depth | a `CompositorEffect` reads the current frame's depth and composites into the HDR buffer before glow |
 | per-vertex rock heat on the CPU | compute shaders for any mesh (heat, melting, burning, normals, a distance volume for the fluid) |
 | dragon body rebuilt on the CPU every frame | tube built in the vertex shader over the animated spine |
@@ -231,16 +231,16 @@ pre-diffused light, empty-space skipping, blackbody color) are the same as in th
 
 | folder | contents |
 |---|---|
-| `scripts/core` | presets and layout (`fire_config.gd`), compute layer (`gpu_kit.gd`), LUT and noise |
-| `scripts/sim` | fluid solver, raymarch, embers |
-| `scripts/burn` | things that burn: `Burnable` (any mesh), `BurnableMaterial`, the procedural rock |
-| `scripts/fire_app.gd`, `scripts/main.gd` | the scene base (loop, arguments, measurement) and the dragon scene |
+| `godot/scripts/core` | presets and layout (`fire_config.gd`), compute layer (`gpu_kit.gd`), LUT and noise |
+| `godot/scripts/sim` | fluid solver, raymarch, embers |
+| `godot/scripts/burn` | things that burn: `Burnable` (any mesh), `BurnableMaterial`, the procedural rock |
+| `godot/scripts/fire_app.gd`, `godot/scripts/main.gd` | the scene base (loop, arguments, measurement) and the dragon scene |
 | `scenes` | `main.tscn` (dragon), `corredor.tscn` and `tocha.tscn` (corridor), `burnables` (target prefabs) |
-| `scripts/scene` | procedural dragon, sky and ground, orbit camera, free camera, the castle corridor (`corridor.gd`) |
-| `shaders/compute` | `.comp` kernels (gas, velocity, light, volume, burning target, noise) |
-| `shaders/spatial`, `particles`, `sky`, `inc` | materials, particles, sky and includes |
-| `assets/burnables`, `assets/models`, `tools/modelos` | the target materials (`.tres`), the models and the Blender/TextureCraft scripts that rebuild them |
-| `assets/textures/corredor`, `tools/texturas` | corridor stone textures and the script that derives the PBR maps from the Codex images |
+| `godot/scripts/scene` | procedural dragon, sky and ground, orbit camera, free camera, the castle corridor (`corridor.gd`) |
+| `godot/shaders/compute` | `.comp` kernels (gas, velocity, light, volume, burning target, noise) |
+| `godot/shaders/spatial`, `particles`, `sky`, `inc` | materials, particles, sky and includes |
+| `godot/assets/burnables`, `godot/assets/models`, `godot/tools/modelos` | the target materials (`.tres`), the models and the Blender/TextureCraft scripts that rebuild them |
+| `godot/assets/textures/corredor`, `godot/tools/texturas` | corridor stone textures and the script that derives the PBR maps from the Codex images |
 | `docs/fisica` | generators of the physics document: charts, with/without shots, PDFs, diagram and measurements |
 | `docs/devblog` | internal devblog with the intermediate screenshots of each step (in Portuguese) |
 

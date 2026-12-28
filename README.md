@@ -16,7 +16,7 @@ you swing, wraps around a column, lights the wall next to it and sets fire to th
 
 In this repository:
 
-- **the addon** ([`addons/anyfire`](addons/anyfire/README.md)): self-contained, MIT, 14 prefabs ready to copy into your project;
+- **the addon** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md)): self-contained, MIT, 14 prefabs ready to copy into your project;
 - **nine scenes** that show it at work, with a menu in English, Portuguese and Spanish;
 - **Dracarys**, where it all began: a dragon in a 14-million-cell simulation, and a castle corridor lit by ten simulated
   torches. [Fire physics behind AnyFire](docs/fire-physics-behind.md) shows how they work.
@@ -25,7 +25,8 @@ In this repository:
 
 ## Use it in your project
 
-1. Get [the repository](https://github.com/alan-araya/AnyFire) and copy its `addons/anyfire` folder into your project.
+1. Get [the repository](https://github.com/alan-araya/AnyFire) and copy its `godot/addons/anyfire` folder into the `addons` folder of your
+   project.
 2. Drag a prefab from `addons/anyfire/prefabs` into a 3D scene. It already burns there, in the editor.
 
 There is no autoload, no compositor and nothing to add to the camera. From code:
@@ -47,7 +48,7 @@ boom.global_position = where
 health -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 ```
 
-[The addon's README](addons/anyfire/README.md) has the nodes, the settings, the costs and the tips.
+[The addon's README](godot/addons/anyfire/README.md) has the nodes, the settings, the costs and the tips.
 
 ![The fourteen prefabs](docs/media/anyfire-prefabs.jpg)
 
@@ -71,14 +72,14 @@ health -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 
 ## The scenes
 
-Open the project and press F5, or run `godot --path .` in its folder.
+Open `godot/project.godot` in the editor and press F5, or run `godot --path godot` in the repository's folder.
 
 | | | |
 |---|---|---|
-| ![](assets/ui/menu/galeria.jpg)<br>**Gallery**<br>every ready-made fire, from candle to rocket | ![](assets/ui/menu/tocha.jpg)<br>**Hand torch**<br>swing it with the mouse: the 3D flame next to the 2D one | ![](assets/ui/menu/fogueira.jpg)<br>**Campfire**<br>a clearing at night, with embers and smoke |
-| ![](assets/ui/menu/bola.jpg)<br>**Fireball**<br>throw it: it explodes, pushes and sets fire | ![](assets/ui/menu/explosao.jpg)<br>**Explosion**<br>chain reaction, also in slow motion | ![](assets/ui/menu/objetos.jpg)<br>**Burning objects**<br>click a tree, the hay, the cart or a crate to light it; `Shift` + click throws water |
-| ![](assets/ui/menu/casa.jpg)<br>**The house**<br>from the door to the roof, until only the frame stands | ![](assets/ui/menu/lanca.jpg)<br>**Flamethrower**<br>the stream hits, wraps around and ignites | ![](assets/ui/menu/cem.jpg)<br>**Hundred torches**<br>performance test, up to 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.md)**<br>the dragon and the big simulation | ![](assets/ui/menu/corredor.jpg)<br>**[Torch corridor](docs/fire-physics-behind.md#the-castle-corridor)**<br>ten volumetric torches and steel shields | |
+| ![](godot/assets/ui/menu/galeria.jpg)<br>**Gallery**<br>every ready-made fire, from candle to rocket | ![](godot/assets/ui/menu/tocha.jpg)<br>**Hand torch**<br>swing it with the mouse: the 3D flame next to the 2D one | ![](godot/assets/ui/menu/fogueira.jpg)<br>**Campfire**<br>a clearing at night, with embers and smoke |
+| ![](godot/assets/ui/menu/bola.jpg)<br>**Fireball**<br>throw it: it explodes, pushes and sets fire | ![](godot/assets/ui/menu/explosao.jpg)<br>**Explosion**<br>chain reaction, also in slow motion | ![](godot/assets/ui/menu/objetos.jpg)<br>**Burning objects**<br>click a tree, the hay, the cart or a crate to light it; `Shift` + click throws water |
+| ![](godot/assets/ui/menu/casa.jpg)<br>**The house**<br>from the door to the roof, until only the frame stands | ![](godot/assets/ui/menu/lanca.jpg)<br>**Flamethrower**<br>the stream hits, wraps around and ignites | ![](godot/assets/ui/menu/cem.jpg)<br>**Hundred torches**<br>performance test, up to 400 |
+| ![](godot/assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.md)**<br>the dragon and the big simulation | ![](godot/assets/ui/menu/corredor.jpg)<br>**[Torch corridor](docs/fire-physics-behind.md#the-castle-corridor)**<br>ten volumetric torches and steel shields | |
 
 Each scene shows its own keys. In all of them: `Tab` next scene, `H` hide the interface, `F11` full screen, `Esc` menu.
 The language and the quality of the fire are chosen in the menu.
@@ -130,15 +131,15 @@ Two documents go further:
 
 | folder | contents |
 |---|---|
-| `addons/anyfire` | the addon: nodes (`src`), shaders, prefabs, profiles, sounds and models |
-| `scenes/anyfire`, `scripts/demos` | the nine AnyFire scenes |
-| `scenes/menu.tscn`, `scripts/ui`, `translations` | menu, interface and languages |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.md) and the torch corridor, with a solver of their own |
-| `tools` | what builds the models, the textures, the sounds, the scenes and the pictures, and the test benches |
+| `godot/addons/anyfire` | the addon: nodes (`src`), shaders, prefabs, profiles, sounds and models |
+| `godot/scenes/anyfire`, `godot/scripts/demos` | the nine AnyFire scenes |
+| `godot/scenes/menu.tscn`, `godot/scripts/ui`, `godot/translations` | menu, interface and languages |
+| `godot/scenes/main.tscn`, `godot/scenes/corredor.tscn`, `godot/scripts`, `godot/shaders` | [Dracarys](docs/fire-physics-behind.md) and the torch corridor, with a solver of their own |
+| `godot/tools` | what builds the models, the textures, the sounds, the scenes and the pictures, and the test benches |
 | `docs` | the [fire physics](docs/fire-physics-behind.md), the [equations](docs/PHYSICS.md) and the [devblog](docs/devblog/README.md) (in Portuguese) |
 
 [`CLAUDE.md`](CLAUDE.md) has the working rules, the test commands and a file-by-file map (in Portuguese). Scenes also take
-arguments: `godot --path . -- --cena=objetos --q=ultra --lang=es` opens one directly, and `--cena=list` prints the names.
+arguments: `godot --path godot -- --cena=objetos --q=ultra --lang=es` opens one directly, and `--cena=list` prints the names.
 
 ## Credits
 

@@ -30,5 +30,5 @@ for linha in "${TRECHOS[@]}"; do
 	k=$((k + 1))
 done
 for ((i = 0; i < k; i++)); do filtro+="[v$i]"; done
-ffmpeg -y -loglevel error "${entradas[@]}" -filter_complex "${filtro}concat=n=$k:v=1:a=0[v]" -map "[v]" -c:v libwebp_anim -quality "${QUALIDADE:-58}" -compression_level 6 -loop 0 docs/media/anyfire.webp
-ls -la docs/media/anyfire.webp
+ffmpeg -y -loglevel error "${entradas[@]}" -filter_complex "${filtro}concat=n=$k:v=1:a=0[v]" -map "[v]" -c:v libwebp_anim -quality "${QUALIDADE:-58}" -compression_level 6 -loop 0 ../docs/media/anyfire.webp
+ls -la ../docs/media/anyfire.webp
