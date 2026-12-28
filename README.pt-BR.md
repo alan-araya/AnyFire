@@ -144,8 +144,9 @@ aceitam argumentos: `godot --path godot -- --cena=objetos --q=ultra --lang=pt` a
 
 ## Créditos
 
-- [AnyWater](https://github.com/apekshik/anywater), de apekshik: a ideia de dar à comunidade um elemento da natureza como
-  addon pronto do Godot, com uma cena para cada uso. Nenhum código nem asset dele é usado aqui.
+- [AnyWater](https://github.com/apekshik/anywater), de apekshik: um oceano em Three.js, Blender e Unreal. Vieram dele as
+  ideias de um elemento da natureza pronto para a comunidade, de um arquivo de perfis comum a todas as engines e de medir
+  quanto uma difere da outra. Nenhum código nem asset dele é usado aqui.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): a demonstração de um fluido 2D num quadro virado para a câmera, que inspirou
   o modo 2D. Nenhum código nem asset dela é usado aqui.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): como os quatro pixels vizinhos dividem

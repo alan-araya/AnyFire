@@ -143,8 +143,9 @@ arguments: `godot --path godot -- --cena=objetos --q=ultra --lang=es` opens one 
 
 ## Credits
 
-- [AnyWater](https://github.com/apekshik/anywater), by apekshik: the idea of giving the community a natural element as
-  a ready-made Godot addon, with a scene for each use. No code or assets from it are used.
+- [AnyWater](https://github.com/apekshik/anywater), by apekshik: one ocean in Three.js, Blender and Unreal. From it
+  came the ideas of a natural element ready for the community to use, of one file of profiles for every engine and of
+  measuring how much the engines differ. No code or assets from it are used.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): the demo of a 2D fluid on a billboard that inspired the 2D mode. No code or
   assets from it are used.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): how the pixels of a quad share samples.

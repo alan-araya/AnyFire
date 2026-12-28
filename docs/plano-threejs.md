@@ -137,7 +137,7 @@ Cada fase termina em algo que dá para abrir e ver, com um commit próprio na me
 
 | fase | o que entrega | está pronta quando |
 |---|---|---|
-| **0. Base** | a pasta `web/`; conversor, exportador e comparador dentro do projeto | um comando refaz tudo o que é gerado, e outro compara os 14 perfis com o Godot |
+| **0. Base** ✔ | a pasta `web/`; conversor, exportador e comparador dentro do projeto | um comando refaz tudo o que é gerado, e outro compara os 14 perfis com o Godot |
 | **1. Uma fogueira no navegador** | solver 3D, desenho, luz com sombra, `AnyFire`, `AnyFireServer`, qualidade automática | a fogueira e a tocha rodam nas duas placas, com o custo medido e a imagem ao lado da do Godot |
 | **2. Todos os fogos** | fogos 2D e a passagem de 3D para 2D, faíscas, vento, sólidos, sons, os prefabs de fogo | abrem a galeria, a tocha na mão, a fogueira e as cem tochas |
 | **3. Coisas que queimam** | `AnyFireBurnable`, carvão, água | abrem os objetos, a casa e o lança-chamas, com os tempos de queima do Godot |
@@ -151,9 +151,10 @@ As fases 3 e 4 não dependem uma da outra. Depois da 2, já dá para publicar um
 
 1. **Gerado confere com a fonte.** Se alguém mudar um kernel, um perfil ou um prefab do addon sem refazer a conversão, o teste
    falha.
-2. **A física confere com o Godot.** Os 14 perfis têm de ficar a menos de 2% no calor e na fuligem totais, com correlação de
-   pelo menos 0,99. O limite tem folga porque placas diferentes arredondam de forma diferente: na Intel, a diferença ficou em
-   cerca de 1%.
+2. **A física confere com o Godot.** `npm run parity` repete no navegador os passos gravados no Godot. No passo 30, o gás tem de
+   coincidir célula a célula (correlação de pelo menos 0,995). No fim, o calor e a fuligem totais têm de ficar a menos de 2%.
+   A correlação não vale até o fim: um jato turbulento amplifica o último bit de cada conta. O foguete, depois de 90 passos,
+   difere dele mesmo (0,950, com um parâmetro mudado em um milionésimo) tanto quanto do Godot (0,936).
 3. **A API confere.** O teste do addon, com 43 conferências, ganha a mesma versão em JavaScript.
 4. **Regra no `CLAUDE.md`:** mudou o addon, rode os dois comandos.
 
@@ -185,7 +186,7 @@ O primeiro teste pode rodar no GitHub Actions. O segundo precisa de uma placa de
    `typescript` (4 MB) e `vite` (3 MB, fora as dependências dele); a 4, `@dimforge/rapier3d-compat` (15 MB).
 3. Só na fase 6: publicar no npm e no GitHub Pages, que dependem da sua conta. Hoje o nome `anyfire` está livre no npm.
 
-## Uma correção que entra na fase 0
+## Uma correção feita na fase 0
 
-Os três READMEs e o devblog dizem que o AnyWater é um addon do Godot, com uma cena para cada uso. Não é: ele tem versões para
-Three.js, Blender e Unreal, e nenhuma para Godot. O erro é meu e está publicado na `master`.
+Os três READMEs e o devblog diziam que o AnyWater é um addon do Godot, com uma cena para cada uso. Não é: ele tem versões para
+Three.js, Blender e Unreal, e nenhuma para Godot. A versão errada continua na `master` até esta branch ser mesclada.

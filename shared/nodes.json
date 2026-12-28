@@ -1,0 +1,917 @@
+{
+	"AnyFire": {
+		"doc": "Simulated fire. Drop it in a scene, give it a profile, done: no camera, compositor or\nautoload to set up. Move the node and the flame trails behind it.\n\n    var f := AnyFire.new()\n    f.profile = preload(\"res://addons/anyfire/profiles/torch.tres\")\n    add_child(f)\n\nTwo ways of burning, same profile:\n  VOLUME   a real 3D fluid simulation, ray marched. Right from any angle, lights its smoke,\n           flows around AnyFireCollider nodes. For the fires the player looks at.\n  CARD     a real 2D fluid simulation on a quad that faces the camera. Dozens of them cost\n           less than one volume. For torches, candles and everything far away.\n  AUTO     volume when near, card when far, with a cross-fade (volume_distance and\n           AnyFireServer.max_volumes decide).\n\nThe node runs along with AnyFireServer (created by itself). It is a @tool: the fire burns in\nthe editor viewport too (preview_in_editor).",
+		"properties": {
+			"profile": {
+				"type": "profile",
+				"default": null,
+				"doc": "Which kind of fire this is. Ready-made ones live in addons/anyfire/profiles/ (left empty: a campfire)."
+			},
+			"mode": {
+				"type": "enum",
+				"default": 0,
+				"options": ["AUTO", "VOLUME", "CARD"],
+				"doc": "AUTO: 3D up close, 2D far away. VOLUME: always 3D. CARD: always 2D."
+			},
+			"emitting": {
+				"type": "bool",
+				"default": true,
+				"doc": "Lit or not. Turning it off lets the flame die out by itself."
+			},
+			"size": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.02, 50.0, 0.01],
+				"doc": "Size of the whole fire (1 = the profile's own metres). Speeds and times follow, as in real fire: a big one is slower. The node's scale multiplies it."
+			},
+			"intensity": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 2.0, 0.01],
+				"doc": "Strength of the emitter, 0..1 (above 1: overfed)."
+			},
+			"free_when_finished": {
+				"type": "bool",
+				"default": false,
+				"doc": "Frees the node when the fire is over (explosions)."
+			},
+			"seed": {
+				"type": "int",
+				"default": 0,
+				"doc": "Same seed, same fire. 0: random."
+			},
+			"floor_enabled": {
+				"type": "bool",
+				"default": false,
+				"group": "Surroundings",
+				"doc": "Solid floor below the fire. Off for torches and anything in mid-air."
+			},
+			"floor_offset": {
+				"type": "float",
+				"default": 0.0,
+				"range": [-50.0, 50.0, 0.01],
+				"group": "Surroundings",
+				"doc": "Height of the floor relative to the node (m)."
+			},
+			"room_below": {
+				"type": "float",
+				"default": 0.0,
+				"range": [0.0, 50.0, 0.01],
+				"group": "Surroundings",
+				"doc": "Lowers the box (m): a blast in mid-air needs room below it too."
+			},
+			"use_colliders": {
+				"type": "bool",
+				"default": true,
+				"group": "Surroundings",
+				"doc": "Flows around AnyFireCollider nodes (volumes only)."
+			},
+			"wind_scale": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 4.0, 0.01],
+				"group": "Surroundings",
+				"doc": "How much of the wind it feels (AnyFireWind nodes and AnyFireServer.wind)."
+			},
+			"ignites": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 20.0, 0.05],
+				"group": "Surroundings",
+				"doc": "How quickly its flames light the AnyFireBurnable objects they touch. 0: they never do; a flamethrower, 4 or more."
+			},
+			"jet_mask": {
+				"type": "int",
+				"default": 1,
+				"group": "Surroundings",
+				"doc": "JET profiles: physics layers that stop the stream (it also stops at AnyFireCollider nodes)."
+			},
+			"light_enabled": {
+				"type": "bool",
+				"default": true,
+				"group": "Parts",
+				"doc": "The light that follows the flame."
+			},
+			"light_scale": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 20.0, 0.01],
+				"group": "Parts",
+				"doc": "Multiplies the energy of that light."
+			},
+			"shadow_enabled": {
+				"type": "bool",
+				"default": true,
+				"group": "Parts",
+				"doc": "That light may cast shadows, when the profile has them and it is one of the nearest fires (AnyFireServer.max_shadows)."
+			},
+			"sparks_enabled": {
+				"type": "bool",
+				"default": true,
+				"group": "Parts",
+				"doc": "Sparks and embers in the air. The profile says how many."
+			},
+			"smoke_enabled": {
+				"type": "bool",
+				"default": true,
+				"group": "Parts",
+				"doc": "Off: the fire makes no smoke."
+			},
+			"loop_sound": {
+				"type": "sound",
+				"default": null,
+				"group": "Sound",
+				"doc": "Played while it burns, louder with the flame. Use a looping stream: addons/anyfire/sounds has a few."
+			},
+			"sound_db": {
+				"type": "float",
+				"default": 0.0,
+				"range": [-60.0, 24.0, 0.1],
+				"group": "Sound",
+				"doc": "Volume of loop_sound at full fire (dB)."
+			},
+			"sound_pitch": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.2, 4.0, 0.01],
+				"group": "Sound",
+				"doc": "Speed of loop_sound: above 1 it sounds like a smaller fire."
+			},
+			"sound_bus": {
+				"type": "string",
+				"default": "Master",
+				"group": "Sound",
+				"doc": "Audio bus of loop_sound."
+			},
+			"volume_distance": {
+				"type": "float",
+				"default": 7.0,
+				"range": [0.0, 500.0, 0.1],
+				"group": "Performance",
+				"doc": "AUTO: distance (m, for size 1) up to which it burns as a volume."
+			},
+			"sleep_distance": {
+				"type": "float",
+				"default": 120.0,
+				"range": [1.0, 2000.0, 1.0],
+				"group": "Performance",
+				"doc": "Beyond it the simulation sleeps."
+			},
+			"detail_scale": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.25, 3.0, 0.05],
+				"group": "Performance",
+				"doc": "Multiplies the resolution of this fire."
+			},
+			"share_cards": {
+				"type": "bool",
+				"default": true,
+				"group": "Performance",
+				"doc": "Still fires with the same profile share a few 2D simulations."
+			},
+			"preview_in_editor": {
+				"type": "bool",
+				"default": true,
+				"group": "Performance",
+				"doc": "Burns in the editor viewport too."
+			}
+		},
+		"signals": {
+			"started": {
+				"args": [],
+				"doc": "The fire was lit (play(), or `emitting` turned on)."
+			},
+			"stopped": {
+				"args": [],
+				"doc": "The emitter stopped (stop(), or the end of the profile's `duration`). Gas may still be there."
+			},
+			"finished": {
+				"args": [],
+				"doc": "Nothing is left: no flame, no smoke."
+			}
+		},
+		"methods": {
+			"play": {
+				"args": [],
+				"doc": "Lights the fire again from the start: explosions, bursts, re-lighting a torch."
+			},
+			"stop": {
+				"args": [],
+				"doc": "Stops feeding it. The flame and the smoke die out on their own; see `finished`."
+			},
+			"extinguish": {
+				"args": [],
+				"doc": "Puts it out at once, smoke included."
+			},
+			"restart": {
+				"args": [],
+				"doc": "Throws the simulation away and starts over (also applies a new global quality)."
+			},
+			"is_burning": {
+				"args": [],
+				"doc": ""
+			},
+			"emission": {
+				"args": [],
+				"doc": "Total light given off right now (arbitrary unit, the same for every fire)."
+			},
+			"heat_radius": {
+				"args": [],
+				"doc": "Distance at which a character starts to feel the heat, from the size of the flame (m)."
+			},
+			"heat_centre": {
+				"args": [],
+				"doc": "Middle of the flame (world space)."
+			},
+			"main_light": {
+				"args": [],
+				"doc": "The strongest of its lights right now (null: it has none)."
+			},
+			"heat_end": {
+				"args": [],
+				"doc": "Where the end of the jet is (world space); the same as heat_centre() for other flames."
+			},
+			"root_of_flame": {
+				"args": [],
+				"doc": "Where the flame starts (world space): the node, or the middle of what burns of an object."
+			},
+			"nearest_flame": {
+				"args": ["point"],
+				"doc": "The same, at the point of a wide emitter (a carpet of fire, a burning fence) closest to `point`."
+			},
+			"is_hot": {
+				"args": [],
+				"doc": "Something hot is there right now (more than the last glow of a dying fire)."
+			},
+			"volume_aabb": {
+				"args": [],
+				"doc": "Box where the gas of a 3D fire may be, in world space (empty size: not a volume now)."
+			},
+			"world_size": {
+				"args": [],
+				"doc": "`size` times the scale of the node. (A mirrored node has a negative one: a torch turned over for the opposite wall burns like the others.)"
+			},
+			"view_distance": {
+				"args": [],
+				"doc": ""
+			},
+			"representation": {
+				"args": [],
+				"doc": "\"volume\", \"card\", \"volume+card\" while cross-fading, or \"asleep\"."
+			},
+			"cells_for": {
+				"args": ["p", "scale_", "quality", "extra"],
+				"doc": "Cells and box of a profile at a size and quality: {cells, cell, size}."
+			},
+			"view_work": {
+				"args": [],
+				"doc": "Samples the ray march of this fire would take with steps of one cell, counting empty space."
+			}
+		}
+	},
+	"AnyFireBurnable": {
+		"doc": "Makes any object catch fire: put this node inside it (or point `target` at it). No special\nmesh, texture or collision needed.\n\n    $Crate/AnyFireBurnable.ignite(hit_position)\n\nThe surface of the meshes is sampled into a small 3D grid (the burn field) when the scene\nloads. Fire spreads over that grid, mostly upwards, and jumps wherever the simulated flames\nlick another part; what burns turns to char and, if you want, disappears (leaves, straw).\nThe flames are an AnyFire of its own, created on the first ignition: an object that never\nburns costs nothing per frame.\n\nOther fires light it too, with no code: a torch held against it, a flamethrower, the burning\ncrate next to it. What counts is where their simulated gas touches it (AnyFire.ignites sets how\nquickly, flame_contact how easily this object catches).\n\nStandardMaterial3D and ORMMaterial3D are swapped for a copy that knows how to burn.",
+		"properties": {
+			"target": {
+				"type": "node",
+				"default": null,
+				"doc": "Object to burn. Empty: the parent. (Call build() after changing it in the middle of a game.)"
+			},
+			"profile": {
+				"type": "profile",
+				"default": null,
+				"doc": "Flames of this object. The box is fitted to it; the rest of the profile applies."
+			},
+			"fireproof": {
+				"type": "strings",
+				"default": [],
+				"doc": "Mesh nodes that do not burn (names, or part of them): stone, iron..."
+			},
+			"vanishing": {
+				"type": "strings",
+				"default": [],
+				"doc": "Mesh nodes that disappear as they burn: leaves, straw, cloth..."
+			},
+			"field_detail": {
+				"type": "int",
+				"default": 48,
+				"range": [12.0, 96.0, 4.0],
+				"doc": "Cells along the longest side of the object."
+			},
+			"spread_speed": {
+				"type": "float",
+				"default": 0.18,
+				"range": [0.005, 5.0, 0.005],
+				"doc": "How fast the fire travels over the surface (m/s)."
+			},
+			"climb": {
+				"type": "float",
+				"default": 3.0,
+				"range": [0.0, 10.0, 0.1],
+				"doc": "Extra speed when it climbs."
+			},
+			"burn_time": {
+				"type": "float",
+				"default": 25.0,
+				"range": [1.0, 600.0, 0.5],
+				"doc": "Seconds a spot takes to be consumed."
+			},
+			"flame_contact": {
+				"type": "float",
+				"default": 0.9,
+				"range": [0.0, 10.0, 0.01],
+				"doc": "How easily the flames light what they touch."
+			},
+			"catches_fire": {
+				"type": "bool",
+				"default": true,
+				"doc": "Other fires can light it."
+			},
+			"ember_time": {
+				"type": "float",
+				"default": 14.0,
+				"range": [0.5, 120.0, 0.5],
+				"doc": "Seconds the embers glow after the flames."
+			},
+			"flame_room": {
+				"type": "vec2",
+				"default": [1.7, 2.3],
+				"doc": "Room for the flames around the object, as a multiple of its size (width, height)."
+			},
+			"flame_detail": {
+				"type": "int",
+				"default": 0,
+				"range": [0.0, 256.0, 8.0],
+				"doc": "Cells along the longest side of its flames at High quality. 0: chosen from the size of the object."
+			},
+			"flame_scale": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.05, 5.0, 0.01],
+				"doc": "Scale of the flames relative to the object."
+			},
+			"ground_offset": {
+				"type": "float",
+				"default": 0.0,
+				"doc": "Height of the ground relative to this node; the flames do not go below it."
+			},
+			"burning_at_start": {
+				"type": "bool",
+				"default": false,
+				"doc": "Already on fire when the scene starts."
+			},
+			"loop_sound": {
+				"type": "sound",
+				"default": "bigfire_loop",
+				"doc": "Played while it burns, louder with the flames."
+			},
+			"sound_db": {
+				"type": "float",
+				"default": 0.0,
+				"range": [-60.0, 24.0, 0.1],
+				"doc": "Volume of loop_sound at full fire (dB)."
+			},
+			"char_size": {
+				"type": "float",
+				"default": 0.07,
+				"range": [0.005, 1.0, 0.005],
+				"doc": "Size of the char cells (m)."
+			}
+		},
+		"signals": {
+			"ignited": {
+				"args": [],
+				"doc": "The first flame."
+			},
+			"burn_progress": {
+				"args": ["consumed", "burning"],
+				"doc": "Share of the object already consumed, 0..1 (a few times per second while it burns)."
+			},
+			"burnt_out": {
+				"args": ["consumed"],
+				"doc": "No flame left. `consumed` tells whether it burnt down or was put out."
+			}
+		},
+		"methods": {
+			"ignite": {
+				"args": ["point", "radius"],
+				"doc": "Sets fire to the surface within `radius` metres of a point (world space). A point in the air lights the nearest surface instead."
+			},
+			"ignite_all": {
+				"args": ["strength"],
+				"doc": "Lights everything at once (`strength` below 1 leaves random gaps that catch later)."
+			},
+			"extinguish": {
+				"args": ["point", "radius"],
+				"doc": "Puts it out within `radius` metres: water, a stomp, a blast."
+			},
+			"reset": {
+				"args": [],
+				"doc": "Back to new."
+			},
+			"is_burning": {
+				"args": [],
+				"doc": ""
+			},
+			"nearest_surface": {
+				"args": ["point"],
+				"doc": "Closest bit of burnable surface to a point (world space)."
+			},
+			"nearest_point": {
+				"args": ["point"],
+				"doc": "Closest point of the object's box to `point`; handy to aim ignite()."
+			},
+			"build": {
+				"args": [],
+				"doc": "Samples the meshes. It runs by itself; call it again after adding, removing or changing some of them, and the object is back to new."
+			},
+			"burnable_material": {
+				"args": ["src"],
+				"doc": "A burning copy of a StandardMaterial3D / ORMMaterial3D. A ShaderMaterial is kept when it already has the `burn_field` uniform (include it in your own shaders); others are left alone."
+			},
+			"field_rid": {
+				"args": [],
+				"doc": ""
+			},
+			"world_to_field": {
+				"args": [],
+				"doc": "World → uvw of the burn field."
+			},
+			"spark_strength": {
+				"args": [],
+				"doc": ""
+			},
+			"spark_frame": {
+				"args": [],
+				"doc": ""
+			},
+			"spark_extents": {
+				"args": [],
+				"doc": ""
+			},
+			"nearest_flame": {
+				"args": ["point"],
+				"doc": "Of the spots in flames, the one closest to a point (world space). The simulated field does without it: there the gas of the flames is what touches other objects."
+			},
+			"spots": {
+				"args": [],
+				"doc": "The flames without compute shaders, and the frame their positions are in."
+			},
+			"spots_frame": {
+				"args": [],
+				"doc": ""
+			},
+			"world_aabb": {
+				"args": [],
+				"doc": "Box of the object in world space."
+			},
+			"advance": {
+				"args": ["steps", "dt", "time"],
+				"doc": "Called by AnyFireServer every frame, before the fires."
+			}
+		}
+	},
+	"AnyFireExplosion": {
+		"doc": "An explosion ready to drop in a game: simulated fireball and smoke, flash, sparks, dirt, burning\npieces, dust, shock wave, sound, burn mark, push on RigidBody3D and fire on the AnyFireBurnable\naround it.\n\n    var e := preload(\"res://addons/anyfire/prefabs/explosion.tscn\").instantiate()\n    get_tree().current_scene.add_child(e)\n    e.global_position = where\n\nIt goes off when it enters the tree (autoplay) and frees itself when nothing of it is left.\nAnything hit with a method `on_blast(from: Vector3, power: float)` gets a call too.",
+		"properties": {
+			"autoplay": {
+				"type": "bool",
+				"default": true,
+				"doc": "Explodes as soon as it enters the scene."
+			},
+			"free_when_finished": {
+				"type": "bool",
+				"default": true,
+				"doc": "Frees the node when flame, smoke, sound and burn mark are gone."
+			},
+			"blast_radius": {
+				"type": "float",
+				"default": 6.0,
+				"range": [0.1, 100.0, 0.1],
+				"doc": "Reach of the push and of the damage (m)."
+			},
+			"impulse": {
+				"type": "float",
+				"default": 14.0,
+				"range": [0.0, 200.0, 0.1],
+				"doc": "Push on rigid bodies at the centre (N·s per kg)."
+			},
+			"blast_mask": {
+				"type": "int",
+				"default": 4294967295,
+				"doc": "Physics layers it pushes, and where it looks for the ground."
+			},
+			"ignites": {
+				"type": "bool",
+				"default": true,
+				"doc": "Lights the AnyFireBurnable objects it reaches."
+			},
+			"scorch": {
+				"type": "bool",
+				"default": true,
+				"doc": "Leaves a burn mark on the ground when it goes off near it."
+			},
+			"scorch_life": {
+				"type": "float",
+				"default": 25.0,
+				"range": [0.0, 600.0, 0.5],
+				"doc": "Seconds the burn mark stays."
+			},
+			"ground_fires": {
+				"type": "int",
+				"default": 5,
+				"range": [0.0, 16.0, 1.0],
+				"doc": "Small fires left burning on the ground around it (only when it goes off near it)."
+			},
+			"ground_fire_life": {
+				"type": "float",
+				"default": 6.0,
+				"range": [0.5, 120.0, 0.5],
+				"doc": "Seconds the last of them burns."
+			},
+			"size": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.05, 10.0, 0.01],
+				"doc": "Overall scale of the effect."
+			},
+			"particles": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 3.0, 0.05],
+				"group": "Particles",
+				"doc": "How much is thrown around. It multiplies the numbers below; 0 leaves only the fire, the smoke and the flash."
+			},
+			"sparks": {
+				"type": "int",
+				"default": 900,
+				"range": [0.0, 4000.0, 1.0],
+				"group": "Particles",
+				"doc": "Sparks: a halo of fine ones and some heavy ones that fly in arcs and bounce."
+			},
+			"dirt": {
+				"type": "int",
+				"default": 520,
+				"range": [0.0, 2000.0, 1.0],
+				"group": "Particles",
+				"doc": "Bits of dirt."
+			},
+			"pieces": {
+				"type": "int",
+				"default": 26,
+				"range": [0.0, 200.0, 1.0],
+				"group": "Particles",
+				"doc": "Broken pieces that tumble, bounce and lie on the ground for a while."
+			},
+			"burning_pieces": {
+				"type": "int",
+				"default": 12,
+				"range": [0.0, 40.0, 1.0],
+				"group": "Particles",
+				"doc": "Burning pieces, each with its tail of flame and smoke."
+			},
+			"dust": {
+				"type": "int",
+				"default": 84,
+				"range": [0.0, 300.0, 1.0],
+				"group": "Particles",
+				"doc": "Puffs of the dust that runs along the ground (only when it goes off near it)."
+			},
+			"dirt_spray": {
+				"type": "int",
+				"default": 120,
+				"range": [0.0, 600.0, 1.0],
+				"group": "Particles",
+				"doc": "Trails of dirt that shoot out before the fire."
+			},
+			"dust_color": {
+				"type": "color",
+				"default": [0.5, 0.45, 0.38],
+				"group": "Particles",
+				"doc": "Colour of the dust and the dirt: that of the ground."
+			},
+			"flash": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 4.0, 0.05],
+				"group": "Particles",
+				"doc": "Strength of the flash of light of the first instant."
+			}
+		},
+		"signals": {
+			"exploded": {
+				"args": [],
+				"doc": "The blast has just gone off."
+			},
+			"finished": {
+				"args": [],
+				"doc": "The fire is over: no flame, no smoke, and nothing burning on the ground. (The burn mark may still be there.)"
+			}
+		},
+		"methods": {
+			"explode": {
+				"args": [],
+				"doc": "Goes off. It can be called again: the explosion starts over."
+			}
+		}
+	},
+	"AnyFireProjectile": {
+		"doc": "A fireball that flies along its -Z, hits, and leaves an explosion. See prefabs/fireball.tscn.\n\n    var f := preload(\"res://addons/anyfire/prefabs/fireball.tscn\").instantiate()\n    get_tree().current_scene.add_child(f)\n    f.launch(from, direction * 18.0)",
+		"properties": {
+			"speed": {
+				"type": "float",
+				"default": 16.0,
+				"range": [0.1, 200.0, 0.1],
+				"doc": "Speed along its -Z when launch() is not called (m/s)."
+			},
+			"fall": {
+				"type": "float",
+				"default": 1.5,
+				"range": [0.0, 30.0, 0.1],
+				"doc": "Gravity on the ball (m/s²): 0 flies straight."
+			},
+			"life": {
+				"type": "float",
+				"default": 5.0,
+				"range": [0.1, 60.0, 0.1],
+				"doc": "Seconds it flies before it dies out in mid-air."
+			},
+			"hit_mask": {
+				"type": "int",
+				"default": 4294967295,
+				"doc": "Physics layers it hits."
+			},
+			"impact": {
+				"type": "prefab",
+				"default": null,
+				"doc": "Instanced where it hits (null: nothing)."
+			},
+			"impact_size": {
+				"type": "float",
+				"default": 0.45,
+				"range": [0.01, 10.0, 0.01],
+				"doc": "Size of `impact` when it is an AnyFireExplosion."
+			}
+		},
+		"signals": {
+			"hit": {
+				"args": ["collision"],
+				"doc": "Something was hit. `collision` is the dictionary of intersect_ray (collider, position, normal)."
+			}
+		},
+		"methods": {
+			"launch": {
+				"args": ["from", "with_velocity"],
+				"doc": ""
+			}
+		}
+	},
+	"AnyFireExplosiveBarrel": {
+		"doc": "Barrel that blows up when hit by a blast, when it has been in the flames for a while, or\nwhen you call explode(). Leaves torn pieces and lights what is around. See\nprefabs/explosive_barrel.tscn.",
+		"properties": {
+			"explosion": {
+				"type": "prefab",
+				"default": null,
+				"doc": "Scene of the explosion, with an AnyFireExplosion at the root (null: none)."
+			},
+			"explosion_size": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.05, 10.0, 0.01],
+				"doc": "Size of that explosion."
+			},
+			"debris": {
+				"type": "prefab",
+				"default": null,
+				"doc": "Scene with MeshInstance3D pieces (Piece0...), thrown as rigid bodies."
+			},
+			"fuse": {
+				"type": "float",
+				"default": 2.5,
+				"range": [0.0, 60.0, 0.1],
+				"doc": "Seconds inside the flames before it goes off."
+			},
+			"chain_delay": {
+				"type": "vec2",
+				"default": [0.12, 0.45],
+				"doc": "Delay when set off by another blast (chain reactions read better with it)."
+			},
+			"debris_life": {
+				"type": "float",
+				"default": 12.0,
+				"range": [1.0, 120.0, 0.5],
+				"doc": "Seconds the pieces stay in the scene."
+			}
+		},
+		"signals": {
+			"exploded": {
+				"args": ["barrel"],
+				"doc": "It went off. The barrel is about to be freed."
+			}
+		},
+		"methods": {
+			"on_blast": {
+				"args": ["_from", "power"],
+				"doc": ""
+			},
+			"explode": {
+				"args": [],
+				"doc": ""
+			}
+		}
+	},
+	"AnyFireCollider": {
+		"doc": "A solid the fire flows around: sphere, box or capsule. Put it inside a character, a wall, a\npot... Each 3D fire takes the 8 nearest ones. (The 2D version ignores them.)",
+		"properties": {
+			"shape": {
+				"type": "enum",
+				"default": 0,
+				"options": ["SPHERE", "BOX", "CAPSULE"],
+				"doc": "Shape of the solid."
+			},
+			"radius": {
+				"type": "float",
+				"default": 0.5,
+				"range": [0.01, 50.0, 0.01],
+				"doc": "Sphere and capsule (m)."
+			},
+			"size": {
+				"type": "vec3",
+				"default": [1.0, 1.0, 1.0],
+				"doc": "Box size, or capsule height in y (m)."
+			}
+		},
+		"signals": {},
+		"methods": {
+			"reach": {
+				"args": [],
+				"doc": "Radius of a sphere that contains it."
+			},
+			"distance_to": {
+				"args": ["point"],
+				"doc": "Distance from a point (world space) to its surface; negative inside."
+			},
+			"ray_distance": {
+				"args": ["a", "b"],
+				"doc": "Distance along the segment a → b to where it enters the solid (INF: it misses)."
+			},
+			"pack": {
+				"args": ["to_box"],
+				"doc": "Five vec4, as in vol_common.glslinc. `to_box` takes the world to the axes of the fire's box."
+			}
+		}
+	},
+	"AnyFireWind": {
+		"doc": "Wind for the fires: blows towards -Z of this node, with gusts. Several of them add up.",
+		"properties": {
+			"strength": {
+				"type": "float",
+				"default": 2.0,
+				"range": [0.0, 40.0, 0.1],
+				"doc": "Mean speed (m/s)."
+			},
+			"gusts": {
+				"type": "float",
+				"default": 0.6,
+				"range": [0.0, 2.0, 0.01],
+				"doc": "How much the gusts vary the speed (0: steady)."
+			},
+			"gust_speed": {
+				"type": "float",
+				"default": 0.4,
+				"range": [0.01, 5.0, 0.01],
+				"doc": "Gusts per second, more or less."
+			},
+			"radius": {
+				"type": "float",
+				"default": 0.0,
+				"range": [0.0, 500.0, 0.1],
+				"doc": "Metres around the node (0: the whole world)."
+			}
+		},
+		"signals": {},
+		"methods": {
+			"wind_at": {
+				"args": ["pos", "time"],
+				"doc": ""
+			}
+		}
+	},
+	"AnyFireEmbers": {
+		"doc": "Makes meshes glow with a fire: coals, burnt logs, runes, the wax of a candle. Lays an\nadditive material over them (material_overlay), whatever their own material is; the glow\ncomes up with the fire and cools down slowly when it goes out.",
+		"properties": {
+			"fire": {
+				"type": "node",
+				"default": null,
+				"doc": "The fire it follows."
+			},
+			"meshes": {
+				"type": "nodes",
+				"default": [],
+				"doc": "What glows."
+			},
+			"color": {
+				"type": "color",
+				"default": [1.0, 0.3, 0.06],
+				"doc": "Colour of the glow."
+			},
+			"energy": {
+				"type": "float",
+				"default": 4.0,
+				"range": [0.0, 50.0, 0.05],
+				"doc": "Strength of the glow at full fire."
+			},
+			"noise_size": {
+				"type": "float",
+				"default": 0.05,
+				"range": [0.001, 2.0, 0.001],
+				"doc": "Size of the glowing patches (m)."
+			},
+			"noise_amount": {
+				"type": "float",
+				"default": 1.0,
+				"range": [0.0, 1.0, 0.01],
+				"doc": "How patchy the glow is (0: even)."
+			},
+			"coverage": {
+				"type": "float",
+				"default": 0.5,
+				"range": [0.0, 1.0, 0.01],
+				"doc": "Share of the surface that glows."
+			},
+			"speed": {
+				"type": "float",
+				"default": 0.5,
+				"range": [0.0, 5.0, 0.01],
+				"doc": "How fast the patches change."
+			},
+			"falloff": {
+				"type": "float",
+				"default": 0.0,
+				"range": [0.0, 5.0, 0.001],
+				"doc": "Radius of a halo around the fire (m); 0 glows everywhere."
+			},
+			"cool_time": {
+				"type": "float",
+				"default": 6.0,
+				"range": [0.1, 60.0, 0.1],
+				"doc": "Seconds to cool down."
+			}
+		},
+		"signals": {},
+		"methods": {}
+	},
+	"AnyFireServer": {
+		"doc": "Runs every fire of the game: fixed time step, GPU resources, level of detail, wind, sun.\n\nYou never have to add it: the first AnyFire creates it under the root of the tree. The\nstatic members are the global settings:\n\n    AnyFireServer.quality = AnyFireServer.Quality.MEDIUM\n    AnyFireServer.max_volumes = 4      # AUTO fires beyond the 4 nearest use the 2D version\n    AnyFireServer.wind = Vector3(2, 0, 0)",
+		"properties": {
+			"quality": {
+				"type": "int",
+				"default": 2,
+				"doc": "Cells of every simulation. Applies to fires lit from now on (restart() applies it to a fire that is already burning)."
+			},
+			"max_volumes": {
+				"type": "int",
+				"default": 6,
+				"doc": "How many AUTO fires may burn as 3D volumes at the same time (the nearest ones)."
+			},
+			"max_cells": {
+				"type": "int",
+				"default": 9000000,
+				"doc": "Budget of 3D cells for the whole game. Fires lit when it is nearly used up get a coarser grid, so a chain of explosions slows down gracefully instead of stalling."
+			},
+			"max_shadows": {
+				"type": "int",
+				"default": 4,
+				"doc": "How many fires may cast real shadows at the same time (the nearest ones). Shadows of moving lights are the most expensive part of a scene full of torches."
+			},
+			"show_cards": {
+				"type": "bool",
+				"default": false,
+				"doc": "Debug: draws the bare quads of the 2D fires."
+			},
+			"wind": {
+				"type": "vec3",
+				"default": [0.0, 0.0, 0.0],
+				"doc": "Global wind (m/s), added to the AnyFireWind nodes."
+			},
+			"paused": {
+				"type": "bool",
+				"default": false,
+				"doc": "Freezes every simulation."
+			},
+			"time_scale": {
+				"type": "float",
+				"default": 1.0,
+				"doc": "Simulated seconds per real second (slow motion below 1)."
+			},
+			"ambient_override": {
+				"type": "color",
+				"default": [0.0, 0.0, 0.0, 0.0],
+				"doc": "Colour of the ambient light on the smoke. Alpha 0: guessed from the Environment."
+			}
+		},
+		"signals": {},
+		"methods": {}
+	}
+}

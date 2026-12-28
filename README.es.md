@@ -147,8 +147,9 @@ escenas también aceptan argumentos: `godot --path godot -- --cena=objetos --q=u
 
 ## Créditos
 
-- [AnyWater](https://github.com/apekshik/anywater), de apekshik: la idea de dar a la comunidad un elemento de la naturaleza
-  como addon de Godot listo para usar, con una escena para cada uso. No se usa código ni ningún asset suyo.
+- [AnyWater](https://github.com/apekshik/anywater), de apekshik: un océano en Three.js, Blender y Unreal. De ahí vienen
+  las ideas de un elemento de la naturaleza listo para la comunidad, de un archivo de perfiles común a todos los motores y
+  de medir cuánto difieren entre sí. No se usa código ni ningún asset suyo.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): la demostración de un fluido 2D en una tarjeta que mira a la cámara, que
   inspiró el modo 2D. No se usa código ni ningún asset suyo.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): cómo los cuatro píxeles vecinos se

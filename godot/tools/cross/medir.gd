@@ -1,0 +1,312 @@
+extends SceneTree
+## Grava o que o AnyFire faz no Godot, passo a passo, para as outras engines conferirem as delas:
+## os parâmetros de cada passo, o estado do gás e a imagem. Quem compara é web/tools/parity.mjs.
+##
+##   godot --path . --fixed-fps 60 --disable-vsync --resolution 640x480 --script tools/cross/medir.gd -- <pasta> [caso ...] [--passos=N]
+##
+## Sem casos, faz todos (poucos segundos). Cada caso vira uma pasta com info.json, params.bin,
+## gas_early.bin, gas.bin e godot.png. Serve também para saber se uma mudança nos shaders alterou a imagem: grave
+## antes e depois e compare com web/tools/images.mjs.
+
+const PROFILES := "res://addons/anyfire/profiles/"
+## O gás também é gravado neste passo, quando as contas ainda têm de coincidir célula a célula.
+const EARLY := 30
+## caso: perfil, passos e o que muda no nó. "move" anda com o fogo; "card" usa a versão 2D.
+const CASES := {
+	"arcane": {"profile": "arcane", "steps": 90},
+	"barrel_fire": {"profile": "barrel_fire", "steps": 90},
+	"brazier": {"profile": "brazier", "steps": 90},
+	"campfire": {"profile": "campfire", "steps": 120, "props": {"floor_enabled": true}},
+	"candle": {"profile": "candle", "steps": 90},
+	"explosion": {"profile": "explosion", "steps": 90, "props": {"floor_enabled": true, "floor_offset": -0.35}},
+	"fireball": {"profile": "fireball", "steps": 90},
+	"flamethrower": {"profile": "flamethrower", "steps": 90},
+	"gas_burner": {"profile": "gas_burner", "steps": 90},
+	"ground_fire": {"profile": "ground_fire", "steps": 90, "props": {"floor_enabled": true}},
+	"rocket": {"profile": "rocket", "steps": 90},
+	"smoke_column": {"profile": "smoke_column", "steps": 90},
+	"torch": {"profile": "torch", "steps": 90},
+	"torch_swing": {"profile": "torch", "steps": 90, "move": "swing", "wind": [1.2, 0.0, 0.4]},
+	"fireball_fly": {"profile": "fireball", "steps": 60, "move": "fly"},
+	"campfire_solids": {"profile": "campfire", "steps": 90, "props": {"floor_enabled": true, "size": 0.8}, "wind": [2.0, 0.0, 0.0], "solids": true},
+	"card_torch": {"profile": "torch", "steps": 90, "card": true},
+	"card_campfire": {"profile": "campfire", "steps": 90, "card": true},
+	"card_candle": {"profile": "candle", "steps": 90, "card": true},
+	"card_brazier": {"profile": "brazier", "steps": 90, "card": true},
+	"card_smoke": {"profile": "smoke_column", "steps": 90, "card": true},
+	"card_swing": {"profile": "torch", "steps": 90, "card": true, "move": "swing", "wind": [1.2, 0.0, 0.4]},
+}
+
+var _out := ""
+var _todo: Array[String] = []
+var _case := ""
+var _d := {}
+var _world: Node3D
+var _cam: Camera3D
+var _fire: AnyFire
+var _params := PackedByteArray()
+var _early := PackedByteArray()
+var _track := []
+var _n := 0
+var _last := -1.0
+var _start := 0
+var _t0 := 0.0
+var _ms: Array[float] = []
+var _failed := 0
+var _steps := 0                  # em vez dos passos de cada caso
+
+
+func _initialize() -> void:
+	var a := OS.get_cmdline_user_args()
+	if a.is_empty():
+		push_error("uso: medir.gd -- <pasta> [caso ...]")
+		quit(1)
+		return
+	_out = a[0]
+	var names := PackedStringArray()
+	for x in a.slice(1):
+		if x.begins_with("--passos="):
+			_steps = int(x.get_slice("=", 1))
+		else:
+			names.append(x)
+	for c in (names if not names.is_empty() else PackedStringArray(CASES.keys())):
+		if CASES.has(c):
+			_todo.append(c)
+		else:
+			push_error("caso desconhecido: " + c)
+			_failed += 1
+	process_frame.connect(_frame)
+
+
+func _next() -> void:
+	if _world != null:
+		_world.free()
+		_world = null
+	if _todo.is_empty():
+		quit(1 if _failed > 0 else 0)
+		return
+	_case = _todo.pop_front()
+	_d = CASES[_case]
+	_params.clear()
+	_early.clear()
+	_track.clear()
+	_ms.clear()
+	_n = 0
+	_last = -1.0
+	_start = Engine.get_process_frames()
+	_build()
+
+
+## A mesma cena para todos: chão, luz fraca e o fogo, com a câmera à distância do tamanho dele.
+func _build() -> void:
+	_world = Node3D.new()
+	root.add_child(_world)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.025, 0.035)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.3, 0.4, 0.6)
+	env.ambient_light_energy = 0.05
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_world.add_child(we)
+	var p := load(PROFILES + _d.profile + ".tres") as AnyFireProfile
+	_fire = AnyFire.new()
+	_fire.profile = p
+	_fire.mode = AnyFire.Mode.CARD if _d.has("card") else AnyFire.Mode.VOLUME
+	_fire.seed = 7
+	_fire.sparks_enabled = false
+	_fire.shadow_enabled = false
+	for k: String in _d.get("props", {}):
+		_fire.set(k, _d.props[k])
+	var s := _fire.size
+	var tall := p.volume_size.y * s
+	var wide := maxf(p.volume_size.x, p.volume_size.z) * s
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * maxf(tall, wide) * 12.0
+	ground.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.37, 0.32)
+	m.roughness = 1.0
+	ground.material_override = m
+	_world.add_child(ground)
+	ground.position.y = -p.volume_anchor.y * tall if not _fire.floor_enabled else _fire.floor_offset
+	_cam = Camera3D.new()
+	_cam.fov = 40.0
+	_cam.near = 0.01
+	_cam.far = 400.0
+	_world.add_child(_cam)
+	var middle := Vector3(0.0, (0.42 - p.volume_anchor.y) * tall, 0.0)
+	if p.turns_with_node:
+		middle = Vector3(0.0, 0.0, (0.5 - p.volume_anchor.z) * p.volume_size.z * s)
+	var far := maxf(tall, wide) * 1.55
+	_cam.look_at_from_position(middle + Vector3(0.62, 0.16, 0.77).normalized() * far, middle)
+	AnyFireServer.wind = _vec(_d.get("wind", [0.0, 0.0, 0.0]))
+	if _d.has("solids"):
+		var c := AnyFireCollider.new()
+		c.shape = AnyFireCollider.Shape.SPHERE
+		c.radius = 0.16
+		c.position = Vector3(0.25, 0.75, 0.0)
+		_world.add_child(c)
+		var b := AnyFireCollider.new()
+		b.shape = AnyFireCollider.Shape.BOX
+		b.size = Vector3(0.1, 0.8, 0.9)
+		b.position = Vector3(0.55, 0.4, 0.1)
+		b.rotation.y = 0.4
+		_world.add_child(b)
+	# cada caso começa do zero: o resultado não depende de quais vieram antes
+	var server := AnyFireServer.get_instance(root)
+	server.time = 0.0
+	server._acc = 0.0
+	server.view_step = 1.0
+	_world.add_child(_fire)
+
+
+func _vec(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+## Onde o fogo está no quadro k.
+func _place(k: int) -> Vector3:
+	var t := k / 60.0
+	match _d.get("move", ""):
+		"swing": return Vector3(sin(t * 5.0) * 0.45, sin(t * 7.3) * 0.12, cos(t * 3.1) * 0.2 - 0.2)
+		"fly": return Vector3(0.0, 0.0, -t * 9.0)
+	return Vector3.ZERO
+
+
+func _frame() -> void:
+	if _world == null:
+		_next()
+		return
+	_collect()
+	if _world == null:
+		return
+	if Engine.get_process_frames() - _start > 600:
+		push_error("caso %s: o fogo não andou" % _case)
+		_failed += 1
+		_next()
+		return
+	if _d.has("move"):
+		# o quadro que vai ser simulado agora
+		var k := Engine.get_process_frames() - _start
+		var at := _place(k)
+		_cam.position += at - _fire.position
+		_fire.position = at
+
+
+## O que o passo anterior gravou na GPU.
+func _collect() -> void:
+	var rd := RenderingServer.get_rendering_device()
+	var server := AnyFireServer.get_instance(_fire)
+	# (antes de ler qualquer buffer: a leitura zera as marcas de tempo)
+	var mark := "anyfire:cards" if _d.has("card") else "anyfire:volume"
+	var spent := -1.0
+	for i in rd.get_captured_timestamps_count() - 1:
+		if rd.get_captured_timestamp_name(i) == mark:
+			spent = (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
+	var bytes := PackedByteArray()
+	if _d.has("card"):
+		if _fire._card < 0 or server.cards == null or not server.cards._params.is_valid():
+			return
+		bytes = rd.buffer_get_data(server.cards._params, _fire._card * AnyFireCards.CARD_FLOATS * 4, AnyFireCards.CARD_FLOATS * 4)
+	else:
+		var v: AnyFireVolume = _fire._volume
+		if v == null or not v.ready:
+			return
+		bytes = rd.buffer_get_data(v._params)
+	var t := bytes.decode_float(16 + 4)
+	if t == _last or bytes.decode_float(16) == 0.0:
+		return
+	if _n == 0:
+		_t0 = t
+	_last = t
+	_n += 1
+	_params.append_array(bytes)
+	_track.append([_fire.position.x, _fire.position.y, _fire.position.z])
+	if spent > 0.0:
+		_ms.append(spent)
+	if _n == EARLY:
+		_early = _gas(rd, server)
+	if _n >= (_steps if _steps > 0 else int(_d.steps)):
+		_save_case(rd, server, bytes.size())
+		_next()
+
+
+## O gás inteiro: do cartão, só a camada dele.
+func _gas(rd: RenderingDevice, server: AnyFireServer) -> PackedByteArray:
+	if _d.has("card"):
+		return rd.texture_get_data(server.cards._tex.gas, _fire._card)
+	return rd.texture_get_data(_fire._volume._gas, 0)
+
+
+func _save_case(rd: RenderingDevice, server: AnyFireServer, param_bytes: int) -> void:
+	var dir := _out.path_join(_case)
+	DirAccess.make_dir_recursive_absolute(dir)
+	root.get_texture().get_image().save_png(dir.path_join("godot.png"))
+	_save(dir, "params.bin", _params)
+	_save(dir, "gas.bin", _gas(rd, server))
+	if not _early.is_empty():
+		_save(dir, "gas_early.bin", _early)
+	var info := {"case": _case, "profile": _d.profile, "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"),
+		"props": _d.get("props", {}), "wind": _d.get("wind", [0.0, 0.0, 0.0]), "solids": _d.has("solids"), "track": _track,
+		"view": [root.size.x, root.size.y], "camera": {"position": _list(_cam.position), "fov": _cam.fov, "near": _cam.near, "far": _cam.far,
+			"basis": [_list(_cam.basis.x), _list(_cam.basis.y), _list(_cam.basis.z)]}}
+	for n in _world.get_children():
+		if n is MeshInstance3D:
+			info["ground"] = {"y": n.position.y, "size": (n.mesh as PlaneMesh).size.x}
+	if _d.has("card"):
+		info["cells"] = [server.cards.res.x, server.cards.res.y]
+		info["iterations"] = AnyFireServer.PRESSURE_SWEEPS[AnyFireServer.quality] + 2
+		info["layer"] = _fire._card
+	else:
+		var v: AnyFireVolume = _fire._volume
+		info["cells"] = [v.cells.x, v.cells.y, v.cells.z]
+		info["iterations"] = AnyFireServer.PRESSURE_SWEEPS[AnyFireServer.quality]
+	var ramp := _fire.profile.lut().get_image()
+	ramp.convert(Image.FORMAT_RGBAF)
+	_save(dir, "ramp.bin", ramp.get_data())
+	info["material"] = _material()
+	var lights := []
+	for l: OmniLight3D in _fire._lights:
+		var c := l.light_color.srgb_to_linear()
+		lights.append({"position": _list(l.global_position), "energy": l.light_energy, "color": [c.r, c.g, c.b], "range": l.omni_range, "decay": l.omni_attenuation})
+	info["lights"] = lights
+	info["emission"] = _fire.emission()
+	_ms = _ms.slice(_ms.size() / 2)
+	_ms.sort()
+	info["gpu_ms"] = _ms[_ms.size() / 2] if not _ms.is_empty() else -1.0
+	var f := FileAccess.open(dir.path_join("info.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(info, "\t"))
+	f.close()
+	print("CASO %s: %d passos, %s células, %.2f ms por passo" % [_case, _n, info.cells, info.gpu_ms])
+
+
+## O que o material do desenho recebeu, com os valores padrão do shader onde ninguém escreveu.
+func _material() -> Dictionary:
+	var m: ShaderMaterial = _fire._quad.material_override if _d.has("card") else _fire._box_material
+	var out := {}
+	for u: Dictionary in m.shader.get_shader_uniform_list():
+		var x: Variant = m.get_shader_parameter(u.name)
+		if x == null:
+			x = RenderingServer.shader_get_parameter_default(m.shader.get_rid(), u.name)
+		if x is Vector3:
+			out[u.name] = _list(x)
+		elif x is Color:
+			var l: Color = (x as Color).srgb_to_linear()
+			out[u.name] = [l.r, l.g, l.b]
+		elif x is float or x is int or x is bool:
+			out[u.name] = x
+	return out
+
+
+func _list(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+
+func _save(dir: String, file: String, b: PackedByteArray) -> void:
+	var f := FileAccess.open(dir.path_join(file), FileAccess.WRITE)
+	f.store_buffer(b)
+	f.close()
