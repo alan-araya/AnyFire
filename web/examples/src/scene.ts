@@ -8,6 +8,9 @@ const LOAD: Record<string, () => Promise<{ default: new (id: SceneId) => Demo }>
 	gallery: () => import('./scenes/gallery.js'),
 	torch: () => import('./scenes/torch.js'),
 	campfire: () => import('./scenes/campfire.js'),
+	objects: () => import('./scenes/objects.js'),
+	house: () => import('./scenes/objects.js'),
+	flamethrower: () => import('./scenes/flamethrower.js'),
 	hundred: () => import('./scenes/hundred.js'),
 };
 

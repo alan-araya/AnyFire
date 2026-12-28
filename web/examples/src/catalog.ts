@@ -1,4 +1,4 @@
-// As cenas, na ordem do menu e da tecla Tab. `source` é o nome dela no shared/scenes.json; `title` e
+// As cenas, na ordem do menu e da tecla Tab. `source` é o nome dela no scenes.json; `title` e
 // `text` são os do menu, em inglês: o próprio texto é a chave da tradução (ver i18n.ts).
 export const SCENES = [
 	{ id: 'gallery', source: 'galeria', title: 'Gallery', text: 'Every ready-made fire, from candle to rocket' },

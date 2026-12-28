@@ -1,5 +1,6 @@
 export { agx } from './three/agx.js';
 export { AnyFire, type AnyFireEvents, profileNames } from './three/any-fire.js';
+export { AnyFireBurnable, type AnyFireBurnableEvents } from './three/burnable.js';
 export { AnyFireCollider } from './three/collider.js';
 export { AnyFireEmbers } from './three/embers.js';
 export { build, type BuildOptions, type Prefab, type PrefabName } from './three/build.js';
@@ -7,6 +8,6 @@ export { AnyFireProfile, type ProfileSource } from './core/profile.js';
 export { AnyFireServer, type Quality, type ServerOptions } from './three/server.js';
 export { AnyFireWind } from './three/wind.js';
 export { type Hit, type PhysicsAdapter, SceneSolids } from './three/physics.js';
-export type { AnyFireColliderProps, AnyFireEmbersProps, AnyFireProps, AnyFireWindProps } from './generated/nodes.js';
+export type { AnyFireBurnableProps, AnyFireColliderProps, AnyFireEmbersProps, AnyFireProps, AnyFireWindProps } from './generated/nodes.js';
 export type { NodeData, SoundSource } from './three/types.js';
 export { PROFILE_DEFAULTS, PROFILE_FIELDS, type FieldInfo, type ProfileData, type ProfileName } from './generated/profiles.js';

@@ -18,7 +18,10 @@
 		"logic": "node tools/logic.mjs",
 		"bench": "node tools/bench.mjs",
 		"sounds": "node tools/sounds.mjs",
-		"shots": "node tools/shots.mjs"
+		"shots": "node tools/shots.mjs",
+		"burn": "node tools/burn.mjs",
+		"contact": "node tools/contact.mjs",
+		"perf": "node tools/perf.mjs"
 	},
 	"devDependencies": {
 		"@types/three": "^0.188.0",

@@ -6,6 +6,7 @@
 //   src/generated/nodes.ts      as propriedades de cada nó, com os valores padrão
 //   src/generated/prefabs.ts    os prefabs
 //   src/generated/sounds.ts     a duração de cada som
+// e, para os exemplos, web/examples/src/scenes.json: as cenas e os objetos que queimam
 //
 //   npm run generate            roda antes o exportador do Godot (../shared)
 //   npm run generate -- --sem-godot   só converte, com o ../shared que já existe
@@ -109,6 +110,7 @@ const DRAW = [
 	{ file: 'anyfire_card_flame.gdshaderinc', prefix: 'card_', entries: ['card_point', 'card_flame'] },
 	{ file: 'anyfire_spark_motion.gdshaderinc', prefix: 'spark_', entries: ['spark_corner', 'spark_shape'] },
 	{ file: 'anyfire_ember_glow.gdshaderinc', prefix: 'ember_', entries: ['ember_glow'] },
+	{ file: 'anyfire_char.gdshaderinc', prefix: 'char_', entries: ['char_hole', 'char_look'] },
 ];
 const draw = [];
 for (const d of DRAW) {
@@ -274,14 +276,20 @@ ${Object.entries(assets.sounds).map(([k, v]) => `\t${k}: ${JSON.stringify(v)},`)
 export type SoundName = keyof typeof SOUNDS;
 `;
 
-// ---------------------------------------------------------------- 7. gravar ou conferir
+// ---------------------------------------------------------------- 7. cenas de exemplo
+
+const scenes = shared('scenes.json');
+const SCENES = '../../../examples/src/scenes.json';
+files[SCENES] = JSON.stringify(Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([n, x]) => [n, node(x)]))])), null, '\t') + '\n';
+
+// ---------------------------------------------------------------- 8. gravar ou conferir
 
 const old = [];
 for (const [name, text] of Object.entries(files)) {
 	const file = path.join(GENERATED, name);
 	const now = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r/g, '') : null;
 	if (now === text) continue;
-	old.push(name);
+	old.push(path.basename(name));
 	if (!checking) {
 		fs.mkdirSync(GENERATED, { recursive: true });
 		fs.writeFileSync(file, text);
@@ -299,7 +307,7 @@ const dull = Object.entries(assets.sources).filter(([f, hash]) => {
 
 if (checking) {
 	if (dull.length) console.error('Modelos, texturas ou sons que mudaram no Godot (rode `npm run assets`): ' + dull.join(', '));
-	if (old.length) console.error('Desatualizados em web/anyfire/src/generated: ' + old.join(', '));
+	if (old.length) console.error('Desatualizados em web/: ' + old.join(', '));
 	if (stale.length) console.error('Mudaram no Godot depois da última exportação: ' + stale.join(', '));
 	if (old.length || stale.length) console.error('Rode `npm run generate` em web/ e grave o resultado.');
 	if (old.length || stale.length || dull.length) process.exit(1);

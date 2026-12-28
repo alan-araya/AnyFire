@@ -1,4 +1,4 @@
-import { type AudioListener, type Camera, DirectionalLight, Frustum, Group, type Light, Matrix4, type Object3D, type PerspectiveCamera, type Scene, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type AudioListener, Box3, type Camera, DirectionalLight, Frustum, Group, type Light, Matrix4, type Object3D, type PerspectiveCamera, type Scene, Vector2, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { calibrate } from '../core/calibrate.js';
 import { Gpu, type Int3 } from '../core/gpu.js';
 import { AnyFireProfile, type ProfileSource, toLinear } from '../core/profile.js';
@@ -7,6 +7,7 @@ import { Volume } from '../core/volume.js';
 import type { Color3 } from '../generated/profiles.js';
 import { AnyFire, cellsFor } from './any-fire.js';
 import { Assets } from './assets.js';
+import type { AnyFireBurnable } from './burnable.js';
 import { buildPrefab, type Prefab, type PrefabName } from './build.js';
 import { Cards } from './cards.js';
 import type { AnyFireCollider } from './collider.js';
@@ -139,6 +140,9 @@ export class AnyFireServer {
 	private readonly colliders = new Set<AnyFireCollider>();
 	private readonly winds = new Set<AnyFireWind>();
 	private readonly embers = new Set<AnyFireEmbers>();
+	private readonly objects = new Set<AnyFireBurnable>();
+	/** @internal Scratch. */ readonly _box = new Box3();
+	/** @internal */ readonly _box2 = new Box3();
 	private readonly views: VolumeView[] = [];
 	private readonly frustum = new Frustum();
 	private readonly projection = new Matrix4();
@@ -262,6 +266,11 @@ export class AnyFireServer {
 		return [...this.fires];
 	}
 
+	/** Every object of the scene that can burn. */
+	get burnables(): AnyFireBurnable[] {
+		return [...this.objects];
+	}
+
 	/** Numbers for a debug overlay. */
 	report(): { fires: number; volumes: number; cards: number; cells: number; megabytes: number; lights: number } {
 		let volumes = 0;
@@ -309,6 +318,7 @@ export class AnyFireServer {
 		}
 		this.measureLights();
 		this.windy = this.wind.lengthSq() > 0 || this.winds.size > 0;
+		for (const b of [...this.objects]) b._burn(this, steps, DT, this.time);
 		for (const f of [...this.fires]) f._advance(this, steps, DT, delta * this.timeScale);
 		for (const e of this.embers) e._glow(this, delta * this.timeScale);
 		cards.flush(steps, this.sweeps + 2, this.camera);
@@ -319,12 +329,21 @@ export class AnyFireServer {
 		const wanted: FireLight[] = [];
 		const heard: FireSound[] = [];
 		let work = 0;
+		// what burns, and what may catch fire one day
+		const room: [number, number] = [0, 0];
+		const count = (p: AnyFireProfile, shadow: boolean) => {
+			if (p.lightEnergy <= 0) return;
+			room[0] += p.lightCount;
+			if (shadow && p.lightShadow) room[1]++;
+		};
+		for (const b of this.objects) if (!b.fire && b._grid) count(b.flames(), true);
 		for (const f of this.fires) {
+			if (f.lightEnabled) count(f.profile, f.shadowEnabled);
 			wanted.push(...f._lights);
 			if (f._sound.source !== null) heard.push(f._sound);
 			work += f._viewWork(this);
 		}
-		this.lights.update(wanted, this.camera, this.renderer, delta);
+		this.lights.update(wanted, room, this.camera, this.renderer, delta);
 		this.sounds.update(heard, this.camera, this.timeScale);
 		const step = Math.min(Math.max(work / (VIEW_BUDGET[this.quality] * 1e6), VIEW_STEP[this.quality]), 2);
 		this.viewStep += (step - this.viewStep) * (1 - Math.exp(-8 * delta));
@@ -376,17 +395,26 @@ export class AnyFireServer {
 
 	// ---- nodes ---------------------------------------------------------------------------------------
 
+	/** @internal It is part of the scene. */
+	_holds(o: Object3D): boolean {
+		let top = o;
+		while (top.parent) top = top.parent;
+		return top === this.scene;
+	}
+
 	/** @internal */
-	_join(node: AnyFire | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
+	_join(node: AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
 		if (node instanceof AnyFire) this.fires.add(node);
+		else if ('isAnyFireBurnable' in node) this.objects.add(node);
 		else if ('coverage' in node) this.embers.add(node);
 		else if ('strength' in node) this.winds.add(node);
 		else this.colliders.add(node);
 	}
 
 	/** @internal */
-	_part(node: AnyFire | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
+	_part(node: AnyFire | AnyFireBurnable | AnyFireCollider | AnyFireWind | AnyFireEmbers): void {
 		this.fires.delete(node as AnyFire);
+		this.objects.delete(node as AnyFireBurnable);
 		this.winds.delete(node as AnyFireWind);
 		this.embers.delete(node as AnyFireEmbers);
 		this.colliders.delete(node as AnyFireCollider);
@@ -457,6 +485,8 @@ export class AnyFireServer {
 		sun.light.set(0, 0, 0);
 		for (const l of this.suns as DirectionalLight[]) {
 			if (!l.parent || !l.visible || l.intensity / Math.PI <= Math.max(sun.light.x, sun.light.y, sun.light.z)) continue;
+			l.updateWorldMatrix(true, false);
+			l.target.updateWorldMatrix(true, false);
 			sun.light.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity / Math.PI);
 			sun.direction.setFromMatrixPosition(l.matrixWorld).sub(v.setFromMatrixPosition(l.target.matrixWorld)).normalize();
 		}

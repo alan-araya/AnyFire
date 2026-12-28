@@ -234,4 +234,103 @@ export const DRAW = {
 	return mix(mix(mix(hash(i), hash((i + vec3<f32>(1.0, 0.0, 0.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 0.0))), hash((i + vec3<f32>(1.0, 1.0, 0.0))), f.x), f.y), mix(mix(hash((i + vec3<f32>(0.0, 0.0, 1.0))), hash((i + vec3<f32>(1.0, 0.0, 1.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 1.0))), hash((i + vec3<f32>(1.0, 1.0, 1.0))), f.x), f.y), f.z);
 }`],
 	},
+	charHole: {
+		args: [{"name":"field","type":"vec4"},{"name":"at","type":"vec3"},{"name":"vanish","type":"float","uniform":true}],
+		returns: 'float',
+		code: `fn char_hole(field: vec4<f32>, at: vec3<f32>, vanish: f32) -> f32 {
+	if ((vanish <= 0.0)) {
+		return -(1.0);
+	}
+	var hole: f32 = (((field.z * (1.0 + (0.35 * vanish))) - (char_grain(at) * 0.55)) - 0.18);
+	return select(min(hole, 0.0), hole, (field.z > 0.05));
+}`,
+		includes: [`fn hash(p_in: vec3<f32>) -> f32 {
+	var p = p_in;
+	p = fract(((p * vec3<f32>(0.3183099, 0.3678794, 0.4342945)) + vec3<f32>(0.1, 0.23, 0.37)));
+	p *= 17.0;
+	return fract((((p.x * p.y) * p.z) * ((p.x + p.y) + p.z)));
+}`, `fn vnoise(x: vec3<f32>) -> f32 {
+	var i: vec3<f32> = floor(x);
+	var f: vec3<f32> = fract(x);
+	f = ((f * f) * (3.0 - (2.0 * f)));
+	return mix(mix(mix(hash(i), hash((i + vec3<f32>(1.0, 0.0, 0.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 0.0))), hash((i + vec3<f32>(1.0, 1.0, 0.0))), f.x), f.y), mix(mix(hash((i + vec3<f32>(0.0, 0.0, 1.0))), hash((i + vec3<f32>(1.0, 0.0, 1.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 1.0))), hash((i + vec3<f32>(1.0, 1.0, 1.0))), f.x), f.y), f.z);
+}`, `fn char_grain(at: vec3<f32>) -> f32 {
+	return ((vnoise((at * 1.3)) * 0.65) + (vnoise((at * 3.9)) * 0.35));
+}`],
+	},
+	charLook: {
+		args: [{"name":"field","type":"vec4"},{"name":"at","type":"vec3"},{"name":"base","type":"vec4"},{"name":"metal","type":"float"},{"name":"srgb","type":"bool"},{"name":"vanish","type":"float","uniform":true},{"name":"ember_glow","type":"float","uniform":true},{"name":"clock","type":"float","uniform":true}],
+		returns: 'mat4',
+		code: `fn char_look(field: vec4<f32>, at: vec3<f32>, base: vec4<f32>, metal_in: f32, srgb: bool, vanish: f32, ember_glow: f32, clock: f32) -> mat4x4<f32> {
+	var metal = metal_in;
+	var color: vec3<f32> = base.xyz;
+	var rough: f32 = base.w;
+	var glow: vec3<f32> = vec3<f32>(0.0);
+	var n: f32 = char_grain(at);
+	var scorch: f32 = (smoothstep(0.35, 1.0, (field.x + ((n - 0.5) * 0.5))) * 0.75);
+	var black: f32 = smoothstep(0.04, 0.3, ((field.z + (field.y * 0.12)) + ((n - 0.5) * 0.16)));
+	if ((vanish > 0.0)) {
+		glow += ((((vec3<f32>(1.0, 0.24, 0.03) * smoothstep(-(0.09), 0.0, char_hole(field, at, vanish))) * field.y) * ember_glow) * 0.8);
+	}
+	color = mix(color, (color * char_tone(vec3<f32>(0.32, 0.2, 0.12), srgb)), scorch);
+	if ((black > 0.01)) {
+		var e: f32 = cracks(at);
+		var open: f32 = smoothstep(0.38, 0.8, vnoise(((at * 0.42) + 7.3)));
+		var line: f32 = ((1.0 - smoothstep(0.01, (0.05 + (0.13 * open)), e)) * (0.12 + open));
+		var coal: vec3<f32> = (vec3<f32>(0.022, 0.02, 0.019) * (0.6 + smoothstep(0.0, 0.5, e)));
+		var ash: f32 = ((smoothstep(0.75, 1.0, field.z) * smoothstep(0.3, 0.8, n)) * 0.6);
+		coal = mix(coal, vec3<f32>(0.3, 0.29, 0.28), ash);
+		color = mix(color, char_tone(coal, srgb), black);
+		rough = mix(rough, 0.96, black);
+		metal *= (1.0 - black);
+		var pulse: f32 = (0.55 + (0.45 * vnoise(((at * 0.8) + vec3<f32>(0.0, (clock * 0.7), (clock * 0.4))))));
+		var hot: f32 = clamp(max(field.y, (((field.x - 0.35) * 0.7) * step(0.6, field.z))), 0.0, 1.0);
+		glow += ((((((vec3<f32>(1.0, 0.2, 0.025) * ((line * 1.2) + 0.05)) * hot) * pulse) * black) * ember_glow) * (1.0 - (ash * 0.7)));
+	}
+	return mat4x4<f32>(vec4<f32>(color, rough), vec4<f32>(glow, metal), vec4<f32>(0.0), vec4<f32>(0.0));
+}`,
+		includes: [`fn hash(p_in: vec3<f32>) -> f32 {
+	var p = p_in;
+	p = fract(((p * vec3<f32>(0.3183099, 0.3678794, 0.4342945)) + vec3<f32>(0.1, 0.23, 0.37)));
+	p *= 17.0;
+	return fract((((p.x * p.y) * p.z) * ((p.x + p.y) + p.z)));
+}`, `fn vnoise(x: vec3<f32>) -> f32 {
+	var i: vec3<f32> = floor(x);
+	var f: vec3<f32> = fract(x);
+	f = ((f * f) * (3.0 - (2.0 * f)));
+	return mix(mix(mix(hash(i), hash((i + vec3<f32>(1.0, 0.0, 0.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 0.0))), hash((i + vec3<f32>(1.0, 1.0, 0.0))), f.x), f.y), mix(mix(hash((i + vec3<f32>(0.0, 0.0, 1.0))), hash((i + vec3<f32>(1.0, 0.0, 1.0))), f.x), mix(hash((i + vec3<f32>(0.0, 1.0, 1.0))), hash((i + vec3<f32>(1.0, 1.0, 1.0))), f.x), f.y), f.z);
+}`, `fn cracks(p: vec3<f32>) -> f32 {
+	var i: vec3<f32> = floor(p);
+	var f: vec3<f32> = fract(p);
+	var d1: f32 = 8.0;
+	var d2: f32 = 8.0;
+	for (var z: i32 = -(1); (z <= 1); z++) {
+		for (var y: i32 = -(1); (y <= 1); y++) {
+			for (var x: i32 = -(1); (x <= 1); x++) {
+				var o: vec3<f32> = vec3<f32>(f32(x), f32(y), f32(z));
+				var h: vec3<f32> = vec3<f32>(hash((i + o)), hash(((i + o) + 19.1)), hash(((i + o) + 47.7)));
+				var r: vec3<f32> = ((o + h) - f);
+				var d: f32 = dot(r, r);
+				if ((d < d1)) {
+					d2 = d1;
+					d1 = d;
+				} else if ((d < d2)) {
+					d2 = d;
+				}
+			}
+		}
+	}
+	return (sqrt(d2) - sqrt(d1));
+}`, `fn char_grain(at: vec3<f32>) -> f32 {
+	return ((vnoise((at * 1.3)) * 0.65) + (vnoise((at * 3.9)) * 0.35));
+}`, `fn char_hole(field: vec4<f32>, at: vec3<f32>, vanish: f32) -> f32 {
+	if ((vanish <= 0.0)) {
+		return -(1.0);
+	}
+	var hole: f32 = (((field.z * (1.0 + (0.35 * vanish))) - (char_grain(at) * 0.55)) - 0.18);
+	return select(min(hole, 0.0), hole, (field.z > 0.05));
+}`, `fn char_tone(c: vec3<f32>, srgb: bool) -> vec3<f32> {
+	return select(c, ((1.055 * pow(c, vec3<f32>((1.0 / 2.4)))) - 0.055), srgb);
+}`],
+	},
 } satisfies Record<string, DrawFunction>;

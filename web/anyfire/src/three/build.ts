@@ -2,6 +2,7 @@
 import { type Object3D, Group, Matrix4, Vector3 } from 'three';
 import { PREFABS, type PrefabName } from '../generated/prefabs.js';
 import { AnyFire } from './any-fire.js';
+import { AnyFireBurnable } from './burnable.js';
 import { AnyFireCollider } from './collider.js';
 import { AnyFireEmbers } from './embers.js';
 import type { AnyFireServer } from './server.js';
@@ -14,6 +15,7 @@ type Maker = (props: Props, data: NodeData, server: AnyFireServer) => Object3D;
 /** The nodes of the package, by the name they have in Godot. */
 export const MAKERS: Record<string, Maker> = {
 	AnyFire: (p) => new AnyFire(p),
+	AnyFireBurnable: (p) => new AnyFireBurnable(p),
 	AnyFireCollider: (p) => new AnyFireCollider(p),
 	AnyFireWind: (p) => new AnyFireWind(p),
 	// (who they follow is known once the whole tree is there)

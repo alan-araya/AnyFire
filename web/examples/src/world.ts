@@ -1,4 +1,4 @@
-// Monta uma cena de exemplo a partir do que sai do Godot (shared/scenes.json): luzes, céu, névoa, chão,
+// Monta uma cena de exemplo a partir do que sai do Godot (scenes.json, refeito por npm run generate): luzes, céu, névoa, chão,
 // capim, modelos e objetos que queimam. O fogo em si é todo do pacote.
 import {
 	AmbientLight, BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, InstancedMesh, MathUtils, Matrix4, Mesh,
@@ -7,7 +7,7 @@ import {
 import { color, dot, float, floor, fract, length, max, mix, normalize, normalWorldGeometry, positionView, sin, step, vec2, vec3, fog } from 'three/tsl';
 import { type AnyFireServer, build, type NodeData } from 'anyfire';
 import type { AirSettings } from './air.js';
-import data from '../../../shared/scenes.json';
+import data from './scenes.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any;

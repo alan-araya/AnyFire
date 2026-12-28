@@ -103,17 +103,19 @@ export class LightPool {
 		grow(this.shadowed, Math.min(shadows, this.maxShadows), true);
 	}
 
-	/** Once per frame, with the lights of every fire. */
-	update(wanted: readonly FireLight[], camera: Camera, renderer: WebGPURenderer, delta: number): void {
+	/**
+	 * Once per frame, with the lights of every fire. `room`: how many lights the scene may come to
+	 * need, and how many of them with shadows. The materials compile once, before the first picture.
+	 */
+	update(wanted: readonly FireLight[], room: readonly [number, number], camera: Camera, renderer: WebGPURenderer, delta: number): void {
 		// (any lighting other than the default one takes the lights from a buffer)
 		const free = (renderer.lighting as object).constructor !== Lighting;
 		eye.setFromMatrixPosition(camera.matrixWorld);
 		ahead.setFromMatrixColumn(camera.matrixWorld, 2).negate().normalize();
 		const lens = camera.projectionMatrix.elements;
 		const spread = Math.hypot(1 / lens[0]!, 1 / lens[5]!);
-		// every fire that is in the scene, lit or not: the materials compile once, before the first picture
-		const shadows = wanted.reduce((n, l) => n + Number(l.shadow), 0);
-		this.reserve(wanted.length - shadows, shadows, free);
+		const shadows = Math.min(room[1], this.maxShadows);
+		this.reserve(room[0] - shadows, shadows, free);
 		const lit: FireLight[] = [];
 		for (const l of wanted) {
 			if (l.energy <= 0.001) { this.release(l); continue; }

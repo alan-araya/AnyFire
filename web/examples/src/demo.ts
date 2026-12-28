@@ -1,4 +1,4 @@
-// Base das cenas de exemplo. O fogo está todo nos nós que vêm do shared/scenes.json; aqui ficam o
+// Base das cenas de exemplo. O fogo está todo nos nós que vêm do scenes.json; aqui ficam o
 // renderizador, a câmera, a interface, os atalhos comuns e o que serve para testar.
 //
 // Endereço: scene.html?scene=campfire, e para testes:
@@ -9,7 +9,7 @@ import { NoToneMapping, Raycaster, RenderPipeline, Scene, type Object3D, type Pe
 import { pass, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
-import { agx, AnyFireServer, type Quality } from 'anyfire';
+import { agx, type AnyFireBurnable, AnyFireServer, type Quality } from 'anyfire';
 import { Air } from './air.js';
 import { type DemoCamera, FreeCamera, OrbitCamera } from './cameras.js';
 import { SCENES, type SceneId } from './catalog.js';
@@ -21,6 +21,15 @@ import { createWorld, type World } from './world.js';
 type Node = any;
 
 export const query = new URLSearchParams(location.search);
+
+/** O AnyFireBurnable dentro de um nó (ou acima dele). */
+export function burnableOf(node: Object3D): AnyFireBurnable | null {
+	for (let n: Object3D | null = node; n; n = n.parent) {
+		const b = n.children.find((c) => 'isAnyFireBurnable' in c);
+		if (b) return b as AnyFireBurnable;
+	}
+	return null;
+}
 
 export abstract class Demo {
 	readonly id: SceneId;
@@ -44,6 +53,8 @@ export abstract class Demo {
 	private frames = 0;
 	private statClock = 0;
 	private readonly picker = new Raycaster();
+	/** Os testes ligam: tempos de cada quadro, em ms. */
+	perf: { frame: number; js: number; fire: number; gpu: number }[] | null = null;
 
 	constructor(id: SceneId) {
 		this.id = id;
@@ -112,6 +123,9 @@ export abstract class Demo {
 		renderer.toneMapping = NoToneMapping;
 
 		await this.ready();
+		// os programas de tudo o que há na cena, antes do primeiro quadro
+		this.server.update(0);
+		await picture.compileAsync(renderer);
 		const at = query.get('cam')?.split(',').map(Number);
 		if (at?.length === 6) this.camera.place(new Vector3(at[0], at[1], at[2]), new Vector3(at[3], at[4], at[5]));
 		this.hud = new Hud(props['title'] as string, props['text'] as string, [...this.hints(), ['Tab', 'next scene', () => this.go(1)], ['H', 'hide', () => this.hud.toggle()], ['Esc', 'menu', () => this.menu()]]);
@@ -158,8 +172,10 @@ export abstract class Demo {
 	private frame(now: number): void {
 		const delta = this.last ? Math.min((now - this.last) / 1000, 0.25) : 1 / 60;
 		this.last = now;
+		const began = performance.now();
 		this.tick(delta);
 		this.post.render();
+		this.perf?.push({ frame: delta * 1000, js: performance.now() - began, fire: this.server.cpuMs, gpu: this.server.gpuMs });
 		this.frames++;
 		this.statClock += delta;
 		if (this.statClock < 0.4) return;
@@ -205,6 +221,6 @@ export abstract class Demo {
 	/** O que está sob o cursor, entre os objetos dados. */
 	pick(among: Object3D[] = [this.world.root]): Intersection | null {
 		this.picker.setFromCamera(this.mouse, this.camera);
-		return this.picker.intersectObjects(among, true).find((h) => h.object.visible) ?? null;
+		return this.picker.intersectObjects(among, true).find((h) => h.object.visible && !h.object.name.startsWith('AnyFire')) ?? null;
 	}
 }

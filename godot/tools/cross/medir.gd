@@ -11,7 +11,8 @@ extends SceneTree
 const PROFILES := "res://addons/anyfire/profiles/"
 ## O gás também é gravado neste passo, quando as contas ainda têm de coincidir célula a célula.
 const EARLY := 30
-## caso: perfil, passos e o que muda no nó. "move" anda com o fogo; "card" usa a versão 2D.
+## caso: perfil, passos e o que muda no nó. "move" anda com o fogo; "card" usa a versão 2D; "object" queima
+## um objeto das cenas de exemplo (grava também os parâmetros e o fim do campo de queima).
 const CASES := {
 	"arcane": {"profile": "arcane", "steps": 90},
 	"barrel_fire": {"profile": "barrel_fire", "steps": 90},
@@ -32,6 +33,9 @@ const CASES := {
 	"campfire_sparks": {"profile": "campfire", "steps": 90, "props": {"floor_enabled": true}, "sparks": true},
 	"rocket_sparks": {"profile": "rocket", "steps": 60, "sparks": true},
 	"embers": {"profile": "campfire", "steps": 90, "prefab": "campfire"},
+	"burn_crate": {"object": "caixote", "steps": 300, "at": [0.0, 0.0, 0.6], "radius": 0.3},
+	"burn_hay": {"object": "feno", "steps": 420, "at": [0.0, 0.3, 1.2], "radius": 0.35},
+	"burn_tree": {"object": "arvore", "steps": 420, "at": [0.0, 1.6, 0.5], "radius": 0.5},
 	"card_torch": {"profile": "torch", "steps": 90, "card": true},
 	"card_campfire": {"profile": "campfire", "steps": 90, "card": true},
 	"card_candle": {"profile": "candle", "steps": 90, "card": true},
@@ -47,6 +51,12 @@ var _d := {}
 var _world: Node3D
 var _cam: Camera3D
 var _fire: AnyFire
+var _burnable: AnyFireBurnable
+var _burn := PackedByteArray()
+var _burn_frames := []           # em que quadro cada passo da queima aconteceu
+var _fire_from := -1             # em que quadro as chamas deram o primeiro passo
+var _burn_last := -1.0
+var _burn_log := []
 var _params := PackedByteArray()
 var _early := PackedByteArray()
 var _track := []
@@ -94,6 +104,12 @@ func _next() -> void:
 	_early.clear()
 	_track.clear()
 	_ms.clear()
+	_burnable = null
+	_burn.clear()
+	_burn_frames.clear()
+	_burn_log.clear()
+	_burn_last = -1.0
+	_fire_from = -1
 	_n = 0
 	_last = -1.0
 	_start = Engine.get_process_frames()
@@ -114,6 +130,9 @@ func _build() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
+	if _d.has("object"):
+		_build_object()
+		return
 	var p := load(PROFILES + _d.profile + ".tres") as AnyFireProfile
 	_fire = AnyFire.new()
 	_fire.profile = p
@@ -179,6 +198,48 @@ func _build() -> void:
 	_world.add_child(_fire)
 
 
+## Um objeto que queima, de dia, para se ver o carvão.
+func _build_object() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 35, 0)
+	sun.light_energy = 1.2
+	_world.add_child(sun)
+	var thing := (load("res://scenes/anyfire/objetos/%s.tscn" % _d.object) as PackedScene).instantiate() as Node3D
+	_burnable = thing.get_node("Queima")
+	_burnable._seed = 0.37
+	_burnable._look = 100000         # sem procurar outros fogos: só ele queima
+	_burnable.loop_sound = null
+	_world.add_child(thing)
+	_burnable.build()
+	var box := _burnable.world_aabb()
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * box.get_longest_axis_size() * 12.0
+	ground.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.42, 0.37, 0.32)
+	m.roughness = 1.0
+	ground.material_override = m
+	_world.add_child(ground)
+	_cam = Camera3D.new()
+	_cam.fov = 40.0
+	_cam.near = 0.01
+	_cam.far = 400.0
+	_world.add_child(_cam)
+	var middle := box.get_center()
+	_cam.look_at_from_position(middle + Vector3(0.35, 0.2, 0.9).normalized() * box.size.length() * 1.7, middle)
+	AnyFireServer.wind = Vector3.ZERO
+	var server := AnyFireServer.get_instance(root)
+	server.time = 0.0
+	server._acc = 0.0
+	server.view_step = 1.0
+	_burnable.ignite(_vec(_d.at), _d.radius)
+	_fire = _burnable.fire
+	_fire.seed = 7
+	_fire.sparks_enabled = false
+	_fire.shadow_enabled = false
+
+
 func _vec(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
@@ -226,6 +287,17 @@ func _collect() -> void:
 		if rd.get_captured_timestamp_name(i) == mark:
 			spent = (rd.get_captured_timestamp_gpu_time(i + 1) - rd.get_captured_timestamp_gpu_time(i)) / 1e6
 	var bytes := PackedByteArray()
+	var frame := Engine.get_process_frames() - _start
+	if _burnable != null:
+		if _burnable._gpu.is_empty():
+			return
+		var b := rd.buffer_get_data(_burnable._gpu.params)
+		var bt := b.decode_float(16 + 4)
+		if bt != _burn_last and b.decode_float(16) > 0.0:
+			_burn_last = bt
+			_burn.append_array(b)
+			_burn_frames.append(frame)
+			_burn_log.append([_burnable.burning, _burnable.consumed])
 	if _d.has("card"):
 		if _fire._card < 0 or server.cards == null or not server.cards._params.is_valid():
 			return
@@ -240,6 +312,7 @@ func _collect() -> void:
 		return
 	if _n == 0:
 		_t0 = t
+		_fire_from = frame
 	_last = t
 	_n += 1
 	_params.append_array(bytes)
@@ -268,13 +341,20 @@ func _save_case(rd: RenderingDevice, server: AnyFireServer, param_bytes: int) ->
 	_save(dir, "gas.bin", _gas(rd, server))
 	if not _early.is_empty():
 		_save(dir, "gas_early.bin", _early)
-	var info := {"case": _case, "profile": _d.profile, "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"), "prefab": _d.get("prefab", ""), "sparks": _d.has("sparks"),
+	var info := {"case": _case, "profile": _d.get("profile", "burning_object"), "steps": _n, "early": EARLY if not _early.is_empty() else 0, "param_bytes": param_bytes, "t0": _t0, "seed": 7, "card": _d.has("card"), "prefab": _d.get("prefab", ""), "sparks": _d.has("sparks"),
 		"props": _d.get("props", {}), "wind": _d.get("wind", [0.0, 0.0, 0.0]), "solids": _d.has("solids"), "track": _track,
 		"view": [root.size.x, root.size.y], "camera": {"position": _list(_cam.position), "fov": _cam.fov, "near": _cam.near, "far": _cam.far,
 			"basis": [_list(_cam.basis.x), _list(_cam.basis.y), _list(_cam.basis.z)]}}
 	for n in _world.get_children():
 		if n is MeshInstance3D:
 			info["ground"] = {"y": n.position.y, "size": (n.mesh as PlaneMesh).size.x}
+	if _burnable != null:
+		_save(dir, "surface.bin", _burnable._surface)
+		_save(dir, "burn_params.bin", _burn)
+		_save(dir, "burn_field.bin", rd.texture_get_data(_burnable._gpu.field, 0))
+		var c := _burnable._cells
+		info["burn"] = {"object": _d.object, "at": _d.at, "radius": _d.radius, "seed": _burnable._seed, "cells": [c.x, c.y, c.z], "cell": _burnable._cell,
+			"box": [_list(_burnable._box.position), _list(_burnable._box.size)], "frames": _burn_frames, "fire_from": _fire_from, "log": _burn_log}
 	if _d.has("card"):
 		info["cells"] = [server.cards.res.x, server.cards.res.y]
 		info["iterations"] = AnyFireServer.PRESSURE_SWEEPS[AnyFireServer.quality] + 2

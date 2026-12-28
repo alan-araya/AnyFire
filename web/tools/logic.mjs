@@ -23,6 +23,7 @@ try {
 		const ok = r.wrong === 0 && r.sent >= r.steps && !r.errors.length;
 		if (!ok) failed++;
 		rows.push({ caso: c, passos: r.steps, 'campos diferentes': r.wrong, 'emissão Godot': +r.emission[0].toExponential(3), 'emissão aqui': +r.emission[1].toExponential(3), ok: ok ? 'sim' : 'NÃO' });
+		if (r.burnt) console.log(c, 'em chamas e consumido: Godot', r.burnt.godot.map((x) => x.toFixed(4)).join(' '), '· aqui', r.burnt.here.map((x) => x.toFixed(4)).join(' '));
 		if (args.includes('--luz')) console.log(c, 'Godot', JSON.stringify(r.godotLight), 'aqui', JSON.stringify(r.light));
 		if (!ok) console.log(c, JSON.stringify({ first: r.first, sent: r.sent, errors: r.errors }, null, 1).slice(0, 1500));
 	}

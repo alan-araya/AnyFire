@@ -1,12 +1,14 @@
 // As mesmas cenas do godot/tools/cross/medir.gd, montadas com os nós do pacote. Serve para comparar a
 // imagem e, principalmente, os parâmetros que cada nó calcula: é a conferência da lógica em TypeScript.
-import { AmbientLight, Color, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
-import { AnyFire, AnyFireCollider, AnyFireServer, type AnyFireProps, type PrefabName } from 'anyfire';
-import { VOLUME } from '../anyfire/src/generated/layout.js';
+import { AmbientLight, Color, DirectionalLight, Mesh, MeshStandardMaterial, NoToneMapping, type Object3D, PerspectiveCamera, PlaneGeometry, Euler, Scene, SRGBColorSpace, Vector3, WebGPURenderer } from 'three/webgpu';
+import { AnyFire, AnyFireBurnable, AnyFireCollider, AnyFireServer, type AnyFireProps, build, type NodeData, type PrefabName } from 'anyfire';
+import { BURN, VOLUME } from '../anyfire/src/generated/layout.js';
+import data from '../examples/src/scenes.json';
 
 interface Info {
 	case: string; profile: string; steps: number; param_bytes: number; t0: number; seed: number; card: boolean; prefab: string; sparks: boolean; props: Record<string, unknown>; wind: number[]; solids: boolean;
 	track: number[][]; view: number[]; camera: { position: number[]; fov: number; near: number; far: number; basis: number[][] }; ground: { y: number; size: number };
+	burn?: { object: keyof typeof data.objects; at: number[]; radius: number; seed: number; cells: number[]; frames: number[]; log: number[][] };
 	material: Record<string, number>; emission: number; lights: { position: number[]; energy: number }[];
 }
 declare const __CASES__: string;
@@ -61,7 +63,16 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 	const settings: Partial<AnyFireProps> = { mode: info.card ? 'card' : 'volume', seed: info.seed, sparksEnabled: info.sparks, shadowEnabled: options.shadows ?? false, ...props };
 	let fire: AnyFire;
 	let moved: Object3D;
-	if (info.prefab) {
+	let burnable: AnyFireBurnable | null = null;
+	if (info.burn) {
+		moved = await build(data.objects[info.burn.object] as unknown as NodeData, server, { model: (p) => '/scenery/' + p.replace(/^assets\//, '') });
+		moved.traverse((n) => { if (n instanceof AnyFireBurnable) burnable = n; });
+		Object.assign(burnable!, { _seed: info.burn.seed, look: 1e5, loopSound: null });
+		fire = null as unknown as AnyFire;
+		const sun = new DirectionalLight(0xffffff, 1.2 * Math.PI);
+		sun.position.set(0, 0, 1).applyEuler(new Euler(-40 * Math.PI / 180, 35 * Math.PI / 180, 0, 'YXZ'));
+		scene.add(sun);
+	} else if (info.prefab) {
 		const made = await server.prefab(info.prefab as PrefabName);
 		fire = Object.assign(made.fire, settings);
 		moved = made;
@@ -79,21 +90,30 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 
 	// espia o que o nó manda para a GPU
 	const sent: Float32Array[] = [];
+	const sentBurn: Float32Array[] = [];
 	const spy = server as unknown as { gpu: { params(d: Float32Array): number }; cards: { sim: { step(d: Float32Array, ...rest: unknown[]): void } } };
 	if (info.card) {
 		const step = spy.cards.sim.step.bind(spy.cards.sim);
 		spy.cards.sim.step = (d, ...rest) => { sent.push(d.slice(0, 64)); step(d, ...rest); };
 	} else {
 		const put = spy.gpu.params.bind(spy.gpu);
-		spy.gpu.params = (d) => { if (d.length === VOLUME.floats) sent.push(d.slice()); return put(d); };
+		spy.gpu.params = (d) => { if (d.length === VOLUME.floats) sent.push(d.slice()); else if (d.length === BURN.floats) sentBurn.push(d.slice()); return put(d); };
 	}
 	// o primeiro passo gravado já tinha um passo de relógio
 	const dt = 1 / 60;
 	server.time = info.t0 - (info.card ? 0 : dt);
+	const b = burnable as AnyFireBurnable | null;
+	const log: number[][] = [];
+	if (b && info.burn) {
+		server.update(0);
+		b.ignite(new Vector3(...(info.burn.at as [number, number, number])), info.burn.radius);
+		fire = Object.assign(b.fire!, { seed: info.seed, sparksEnabled: false, shadowEnabled: false });
+	}
 	for (let k = 0; k < info.steps; k++) {
 		place(k);
-		if (!info.prefab) fire.position.set(...(info.track[k] as [number, number, number]));
+		if (!info.prefab && !b) fire.position.set(...(info.track[k] as [number, number, number]));
 		server.update(dt);
+		if (b) log.push([b.burning, b.consumed]);
 		// (a leitura da luz chega alguns quadros depois, como no Godot)
 		if (k % 2 === 1) await settled();
 	}
@@ -115,9 +135,33 @@ async function play(name: string, options: { shadows?: boolean; antialias?: bool
 			}
 		}
 	}
+	if (info.burn && b) {
+		// a grade tirada da malha e o que vai para a simulação da queima
+		const goldBurn = new Float32Array(await load(name, 'burn_params.bin'));
+		const goldSurface = new Uint8Array(await load(name, 'surface.bin'));
+		const { cells, surface } = b._grid!;
+		if (cells.join() !== info.burn.cells.join()) worst.push({ step: -1, field: `células ${cells.join('×')} em vez de ${info.burn.cells.join('×')}`, godot: 0, here: 0, off: 1 });
+		else {
+			let far = 0;
+			for (let i = 0; i < surface.length; i++) if (Math.abs(surface[i]! - goldSurface[i]!) > 2) far++;
+			// (uma face bem na divisa cai para um lado ou para o outro conforme o último bit)
+			if (far > surface.length * 0.01) worst.push({ step: -1, field: 'superfície', godot: goldSurface.length, here: far, off: far / surface.length });
+		}
+		const own = Object.entries(BURN).filter(([k]) => k !== 'floats') as [string, number][];
+		const stride = goldBurn.length / info.burn.frames.length;      // (o bloco do Godot tem uma sobra no fim)
+		for (let k = 0; k < Math.min(sentBurn.length, info.burn.frames.length); k++) {
+			for (let i = 0; i < BURN.floats; i++) {
+				const g = goldBurn[k * stride + i]!;
+				const h = sentBurn[k]![i]!;
+				const off = Math.abs(g - h) / Math.max(Math.abs(g), 0.02);
+				const [field, at] = own.filter(([, x]) => x <= i).at(-1)!;
+				if (off > 1e-3) worst.push({ step: k, field: `burn.${field}+${i - at}`, godot: g, here: h, off });
+			}
+		}
+	}
 	worst.sort((x, y) => x.step - y.step || y.off - x.off);
 	const light = fire._lights.map((l) => ({ at: l.position.toArray().map((x) => +x.toFixed(3)), energy: +l.energy.toFixed(3) }));
-	return { sent: sent.length, steps: info.steps, wrong: worst.length, first: worst.slice(0, 6), emission: [info.emission, fire.emission()], light, godotLight: info.lights.map((l) => ({ at: l.position.map((x) => +x.toFixed(3)), energy: +l.energy.toFixed(3) })), errors: [...new Set(errors)].slice(0, 4) };
+	return { burnt: info.burn ? { godot: info.burn.log.at(-1), here: log.at(-1) } : null, sent: sent.length, steps: info.steps, wrong: worst.length, first: worst.slice(0, 6), emission: [info.emission, fire.emission()], light, godotLight: info.lights.map((l) => ({ at: l.position.map((x) => +x.toFixed(3)), energy: +l.energy.toFixed(3) })), errors: [...new Set(errors)].slice(0, 4) };
 }
 
 Object.assign(window, { play });

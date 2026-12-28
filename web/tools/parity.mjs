@@ -19,6 +19,9 @@ import { ENGINE, GODOT, TMP } from './paths.mjs';
 
 /** Correlação mínima no passo 30 e diferença máxima do calor e da fuligem totais no fim (%). */
 const LIMIT = { correlation: 0.995, total: 2 };
+// Nos objetos, que queimam por 5 a 7 s, o que conta é quanto foi consumido e onde; as chamas de um
+// instante qualquer variam mais que isso.
+const BURNT = { correlation: 0.99, total: 2, flames: 10 };
 
 const args = process.argv.slice(2);
 const flag = (n) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1];
@@ -39,9 +42,11 @@ try {
 	const rows = [];
 	for (const c of cases) {
 		const r = await page.run((c) => window.run(c), c);
-		const ok = (r.early?.correlation ?? 1) >= LIMIT.correlation && Math.abs(r.end.heat) < LIMIT.total && Math.abs(r.end.soot) < LIMIT.total && !r.errors.length;
+		const total = r.field ? BURNT.flames : LIMIT.total;
+		const ok = (r.early?.correlation ?? 1) >= LIMIT.correlation && Math.abs(r.end.heat) < total && Math.abs(r.end.soot) < total && !r.errors.length
+			&& (!r.field || (r.field.correlation >= BURNT.correlation && Math.abs(r.field.soot) < BURNT.total));
 		if (!ok) failed++;
-		const row = { caso: c, 'igual no passo 30': +(r.early?.correlation ?? 1).toFixed(5), passos: r.steps, 'calor %': +r.end.heat.toFixed(3), 'fuligem %': +r.end.soot.toFixed(3), 'igual no fim': +r.end.correlation.toFixed(4), ok: ok ? 'sim' : 'NÃO' };
+		const row = { caso: c, 'igual no passo 30': +(r.early?.correlation ?? 1).toFixed(5), passos: r.steps, 'calor %': +r.end.heat.toFixed(3), 'fuligem %': +r.end.soot.toFixed(3), 'igual no fim': +r.end.correlation.toFixed(4), ...(r.field ? { 'queima igual': +r.field.correlation.toFixed(5), 'consumido %': +r.field.soot.toFixed(3) } : {}), ok: ok ? 'sim' : 'NÃO' };
 		if (args.includes('--caos')) row['ele mesmo, no fim'] = +(await page.run((c) => window.chaos(c), c)).correlation.toFixed(4);
 		rows.push(row);
 		if (r.errors.length) console.log(c, r.errors);

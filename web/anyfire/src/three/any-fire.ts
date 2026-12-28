@@ -1,4 +1,4 @@
-import { type Object3DEventMap, MathUtils, Matrix4, Object3D, Vector3 } from 'three';
+import { type Box3, type Object3DEventMap, MathUtils, Matrix4, Object3D, Vector3 } from 'three';
 import { CARD, SPARKS, VOLUME } from '../generated/layout.js';
 import { ANY_FIRE_DEFAULTS, type AnyFireProps } from '../generated/nodes.js';
 import { AnyFireProfile, T_MAX, type ProfileSource } from '../core/profile.js';
@@ -289,6 +289,15 @@ export class AnyFire extends Object3D<AnyFireEvents> implements Joined {
 		// (a flame is about as wide as a small emitter already)
 		e.multiplyScalar(this.size).subScalar(this.heatRadius() * 0.5).max(TMP.b.setScalar(0));
 		return out.copy(point).applyMatrix4(matrix.copy(this.matrixWorld).invert()).clamp(TMP.b.copy(e).negate(), e).applyMatrix4(this.matrixWorld);
+	}
+
+	/** @internal The box of gas around it, in the world (null: it is not burning in 3D). */
+	_gasBox(out: Box3): Box3 | null {
+		if (!this._view || !this._frameReady) return null;
+		local.copy(this._frame).stretch(this._boxSize);
+		out.min.set(0, 0, 0);
+		out.max.set(1, 1, 1);
+		return out.applyMatrix4(local.toMatrix(matrix));
 	}
 
 	/** Something hot is there right now (more than the last glow of a dying fire). */

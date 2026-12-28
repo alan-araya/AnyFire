@@ -2,7 +2,7 @@
 // the node materials of three.js. The typings of TSL do not follow raw shader code, so this file
 // and the materials use loose types.
 import {
-	CustomBlending, DataTexture, DataUtils, ExternalTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
+	CustomBlending, Data3DTexture, DataTexture, DataUtils, ExternalTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, ClampToEdgeWrapping, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat,
 	type MeshBasicNodeMaterial, type Texture,
 } from 'three/webgpu';
 import { cameraProjectionMatrixInverse, getViewPosition, sampler, screenUV, viewportDepthTexture, wgslFn } from 'three/tsl';
@@ -49,6 +49,19 @@ export function wrapTexture(source: GPUTexture): Texture {
 		format: RGBAFormat, type: exact ? FloatType : HalfFloatType, generateMipmaps: false, minFilter: exact ? NearestFilter : LinearFilter, magFilter: exact ? NearestFilter : LinearFilter,
 		wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, image: { width: source.width, height: source.height, depth: layers },
 	});
+	return t;
+}
+
+/**
+ * Stands in for a 3D texture that is not there yet. One for each node of a material: three.js takes
+ * two nodes with the same texture for the same thing. (And a linear filter: without it there would
+ * be no sampler in the shader.)
+ */
+export function noVolume(): Data3DTexture {
+	const t = new Data3DTexture(new Uint16Array(4), 1, 1, 1);
+	t.type = HalfFloatType;
+	t.minFilter = t.magFilter = LinearFilter;
+	t.needsUpdate = true;
 	return t;
 }
 

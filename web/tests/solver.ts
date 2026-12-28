@@ -1,10 +1,12 @@
 // Repete no navegador os passos gravados pelo Godot (godot/tools/cross/medir.gd) e compara o gás.
+import { type BurnGrid, BurnSim } from '../anyfire/src/core/burn.js';
 import { CardSim } from '../anyfire/src/core/cards.js';
 import { Gpu } from '../anyfire/src/core/gpu.js';
 import { Volume } from '../anyfire/src/core/volume.js';
-import { VOLUME } from '../anyfire/src/generated/layout.js';
+import { BURN, VOLUME } from '../anyfire/src/generated/layout.js';
 
-interface Info { case: string; steps: number; early: number; cells: number[]; param_bytes: number; iterations: number; card: boolean; layer?: number; gpu_ms: number }
+interface Info { case: string; steps: number; early: number; cells: number[]; param_bytes: number; iterations: number; card: boolean; layer?: number; gpu_ms: number;
+	burn?: { cells: number[]; frames: number[]; fire_from: number } }
 
 const half = (h: number) => {
 	const s = h & 0x8000 ? -1 : 1;
@@ -94,15 +96,54 @@ async function playCard(gpu: Gpu, info: Info, params: Float32Array, stops: numbe
 	return out;
 }
 
+/** Um objeto queimando: a queima e as chamas, que dependem uma da outra, na ordem em que o Godot as rodou. */
+async function runBurn(gpu: Gpu, name: string, info: Info, params: Float32Array) {
+	const { cells, frames, fire_from } = info.burn!;
+	const floats = info.param_bytes / 4;
+	const burn = new Float32Array(await load(name, 'burn_params.bin'));
+	const stride = burn.length / frames.length;      // (o bloco do Godot tem uma sobra no fim)
+	const sim = new BurnSim(gpu, { cells, surface: new Uint8Array(await load(name, 'surface.bin')) } as unknown as BurnGrid);
+	const v = new Volume(gpu, info.cells as [number, number, number]);
+	let early: Uint16Array | null = null;
+	let b = 0;
+	let n = 0;
+	for (let frame = 0; n < info.steps; frame++) {
+		if (frames[b] === frame) {
+			const p = burn.subarray(b * stride, b * stride + BURN.floats);
+			sim.step(p, [p[BURN.flags]! > 0.5 ? v.gas : null, null, null], () => {});
+			b++;
+		}
+		if (frame >= fire_from) {
+			v.step(params.subarray(n * floats, (n + 1) * floats), { iterations: info.iterations, last: true, sun: false, slabs: 0, field: sim.field });
+			n++;
+		}
+		gpu.submit();
+		if (n === info.early) early ??= await readTexture(gpu, v.gas);
+	}
+	const field = await readTexture(gpu, sim.field);
+	const gas = await readTexture(gpu, v.gas);
+	sim.dispose();
+	v.dispose();
+	// (r calor, g em chamas, b consumido): o campo entra na mesma conta, com o calor no lugar da temperatura
+	const swap = (x: Uint16Array) => { const o = x.slice(); for (let i = 0; i < o.length; i += 4) { o[i] = x[i + 2]!; o[i + 1] = x[i]!; } return o; };
+	return { early, gas, field: compare(swap(new Uint16Array(await load(name, 'burn_field.bin'))), swap(field)) };
+}
+
 /** Um caso contra o Godot: no começo, célula a célula; no fim, nos totais. */
 async function run(name: string) {
 	const { gpu, errors } = await ready;
 	const info = JSON.parse(new TextDecoder().decode(await load(name, 'info.json'))) as Info;
 	const params = new Float32Array(await load(name, 'params.bin'));
-	const [a, b] = await play(gpu, info, params, [info.early || info.steps, info.steps]);
+	let field = null;
+	let [a, b]: (Uint16Array | undefined)[] = [];
+	if (info.burn) {
+		const r = await runBurn(gpu, name, info, params);
+		field = r.field;
+		[a, b] = [r.early ?? undefined, r.gas];
+	} else [a, b] = await play(gpu, info, params, [info.early || info.steps, info.steps]);
 	const early = info.early ? compare(new Uint16Array(await load(name, 'gas_early.bin')), a!) : null;
 	const end = compare(new Uint16Array(await load(name, 'gas.bin')), b ?? a!);
-	return { steps: info.steps, early, end, errors: [...new Set(errors)].slice(0, 3) };
+	return { steps: info.steps, early, end, field, errors: [...new Set(errors)].slice(0, 3) };
 }
 
 /** O solver contra ele mesmo, com a força do emissor mudada em um milionésimo: quanto do que muda é caos. */
