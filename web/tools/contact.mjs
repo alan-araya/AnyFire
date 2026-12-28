@@ -30,11 +30,11 @@ try {
 		list.forEach(([gap, t], i) => {
 			line[`${gap} m`] = `${t} | ${own[i]}`;
 		});
-		// Perto da chama, o tempo médio. Na borda do alcance quem manda é o acaso: o próprio Godot muda de
-		// 2 a 13 s de uma vez para outra.
-		const mean = (l) => l.slice(0, 3).reduce((s, t) => s + (parseFloat(t) || 14), 0) / 3;
-		const [a, b] = [mean(list.map(([, t]) => t)), mean(own)];
-		line['média das 3 mais perto'] = `${a.toFixed(1)}s | ${b.toFixed(1)}s`;
+		// O tempo do meio entre as três distâncias mais curtas. Na borda do alcance quem manda é o acaso: o
+		// próprio Godot muda de 2 a 13 s de uma vez para outra.
+		const middle = (l) => l.slice(0, 3).map((t) => parseFloat(t) || 99).sort((x, y) => x - y)[1];
+		const [a, b] = [middle(list.map(([, t]) => t)), middle(own)];
+		line['a do meio, das 3 mais perto'] = `${a.toFixed(1)}s | ${b.toFixed(1)}s`;
 		if (Math.abs(a - b) > 0.45 * Math.max(a, b)) failed++;
 		rows.push(line);
 	}

@@ -6,9 +6,10 @@
 //   &hud=0                     sem interface      &auto=1   a cena se comanda sozinha
 //   &cam=x,y,z,ax,ay,az        posição e alvo     &slow=0.2 câmera lenta
 //   &webgl=1                   como num navegador sem WebGPU
-import { NoToneMapping, type Ray, Raycaster, RenderPipeline, Scene, type Object3D, type PerspectiveCamera, Vector2, Vector3, WebGPURenderer, type Intersection } from 'three/webgpu';
+import { InstancedMesh, NoToneMapping, type Ray, Raycaster, RenderPipeline, Scene, type Object3D, type PerspectiveCamera, Vector2, Vector3, WebGPURenderer, type Intersection } from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { agx, type AnyFireBurnable, AnyFireServer, type Quality } from 'anyfire';
 import { Air } from './air.js';
@@ -23,6 +24,14 @@ import { createWorld, type World } from './world.js';
 type Node = any;
 
 export const query = new URLSearchParams(location.search);
+
+/**
+ * O que a cena em volta do fogo gasta em cada qualidade: milhões de pixels, amostras de antialias (1: um
+ * filtro na imagem pronta, bem mais barato) e quanto do capim. Numa placa integrada, capim e pixels pesam mais que o fogo.
+ */
+const SCENERY: Record<Quality, { pixels: number; samples: number; grass: number }> = {
+	low: { pixels: 0.95, samples: 1, grass: 0.35 }, medium: { pixels: 1.6, samples: 4, grass: 0.7 }, high: { pixels: 2.6, samples: 4, grass: 1 }, ultra: { pixels: 2.6, samples: 4, grass: 1 },
+};
 
 /** O AnyFireBurnable dentro de um nó (ou acima dele). */
 export function burnableOf(node: Object3D): AnyFireBurnable | null {
@@ -57,6 +66,12 @@ export abstract class Demo {
 	private last = 0;
 	private frames = 0;
 	private statClock = 0;
+	/** Milhões de pixels da imagem. */
+	private pixels = SCENERY.high.pixels;
+	/** Quantas vezes ainda pode baixar, na qualidade automática. */
+	private drops = 0;
+	private slow = { time: 0, frames: 0 };
+	private fit = () => {};
 	private readonly picker = new Raycaster();
 	/** Os testes ligam: tempos de cada quadro, em ms. */
 	perf: { frame: number; js: number; fire: number; gpu: number; at: number }[] | null = null;
@@ -87,9 +102,9 @@ export abstract class Demo {
 		const renderer = this.renderer = new WebGPURenderer({ antialias: false, powerPreference: 'high-performance', forceWebGL: query.get('webgl') === '1' });
 		if (this.manyLights) renderer.lighting = new ClusteredLighting();
 		renderer.shadowMap.enabled = true;
-		// a imagem se ajusta à janela, mas não passa de 2,6 milhões de pixels: o traçado de raios sente cada um
-		const fit = () => {
-			const ratio = Math.min(devicePixelRatio, Math.sqrt(2.6e6 / (innerWidth * innerHeight)));
+		// a imagem se ajusta à janela, com um teto de pixels: o traçado de raios sente cada um
+		const fit = this.fit = () => {
+			const ratio = Math.min(devicePixelRatio, Math.sqrt((this.pixels * 1e6) / (innerWidth * innerHeight)));
 			renderer.setPixelRatio(ratio);
 			renderer.setSize(innerWidth, innerHeight);
 			this.camera?.fit();
@@ -119,7 +134,12 @@ export abstract class Demo {
 
 		// brilho no ar, bloom, tone mapping e saturação, nesta ordem, como no Godot
 		await this.server.ready;
-		const picture = pass(this.scene, this.camera, { samples: 4 } as never);
+		const cost = SCENERY[this.server.quality];
+		this.pixels = cost.pixels;
+		this.drops = asked ? 0 : 3;
+		fit();
+		this.scene.traverse((o) => { if (o instanceof InstancedMesh) o.count = Math.round(o.count * cost.grass); });
+		const picture = pass(this.scene, this.camera, { samples: cost.samples } as never);
 		const seen: Node = picture.getTextureNode();
 		let linear = seen;
 		if (look.air && this.server.quality !== 'low') {
@@ -130,7 +150,8 @@ export abstract class Demo {
 		glow.smoothWidth.value = 2;      // glow_hdr_scale do Godot
 		this.post = new RenderPipeline(renderer);
 		this.post.outputColorTransform = false;
-		this.post.outputNode = vec4(agx(linear.add(glow), { exposure: look.exposure, saturation: look.saturation }), 1);
+		const shown = vec4(agx(linear.add(glow), { exposure: look.exposure, saturation: look.saturation }), 1);
+		this.post.outputNode = cost.samples > 1 ? shown : fxaa(shown);
 		renderer.toneMapping = NoToneMapping;
 
 		await this.ready();
@@ -186,6 +207,7 @@ export abstract class Demo {
 		const began = performance.now();
 		this.tick(delta);
 		this.post.render();
+		this.adapt(delta);
 		this.perf?.push({ frame: delta * 1000, js: performance.now() - began, fire: this.server.cpuMs, gpu: this.server.gpuMs, at: this.clock });
 		this.frames++;
 		this.statClock += delta;
@@ -200,6 +222,20 @@ export abstract class Demo {
 			tr('%s quality', tr(this.server.quality)),
 		]);
 		this.statClock = this.frames = 0;
+	}
+
+	/** Na qualidade automática: se em dois segundos a cena não chega a 30 fps, a imagem perde um terço dos pixels. */
+	private adapt(delta: number): void {
+		if (this.drops <= 0 || this.clock < 1 || delta > 0.24) return;
+		this.slow.time += delta;
+		this.slow.frames++;
+		if (this.slow.time < 2) return;
+		const fps = this.slow.frames / this.slow.time;
+		this.slow = { time: 0, frames: 0 };
+		if (fps > 30) return;
+		this.drops--;
+		this.pixels = Math.max(Math.min(this.pixels, (innerWidth * innerHeight * devicePixelRatio ** 2) / 1e6) * 0.66, 0.3);
+		this.fit();
 	}
 
 	/** Um quadro sem desenhar (os testes também chamam). */

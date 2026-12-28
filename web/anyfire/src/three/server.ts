@@ -44,7 +44,8 @@ const VIEW_STEPS: Record<Quality, number> = { low: 48, medium: 80, high: 128, ul
 const VIEW_BUDGET: Record<Quality, number> = { low: 60, medium: 150, high: 300, ultra: 900 };
 /** Shortest step of the ray march (cells): a GPU that runs at low quality has no time for more. */
 const VIEW_STEP: Record<Quality, number> = { low: 1.4, medium: 1, high: 0.7, ultra: 0.7 };
-const SHADOW_SAMPLES: Record<Quality, number> = { low: 5, medium: 9, high: 14, ultra: 16 };
+/** Soft shadows: samples, rays that measure how soft each one is, and side of the map (pixels). */
+const SHADOWS: Record<Quality, readonly [number, number, number]> = { low: [5, 0, 256], medium: [9, 5, 512], high: [14, 6, 512], ultra: [16, 8, 512] };
 const CARD_SIZE: Record<Quality, readonly [number, number]> = { low: [64, 96], medium: [96, 144], high: [128, 192], ultra: [192, 288] };
 
 export interface ServerOptions {
@@ -233,7 +234,7 @@ export class AnyFireServer {
 		if (!backend.isWebGPUBackend || !backend.device) {
 			this.drawn = true;
 			this.quality = quality === 'auto' ? 'medium' : quality;
-			this.lights.samples = SHADOW_SAMPLES[this.quality];
+			[this.lights.samples, this.lights.probes, this.lights.mapSize] = SHADOWS[this.quality];
 			if (this.camera) this.sounds.open(this.camera);
 			const sparks = this.sparks = new CpuSparks();
 			this.sparkView = new SparkView(sparks, this.root);
@@ -251,7 +252,7 @@ export class AnyFireServer {
 		if (this.disposed) { gpu.dispose(); return; }
 		this.gpu = gpu;
 		this.viewStep = VIEW_STEP[this.quality];
-		this.lights.samples = SHADOW_SAMPLES[this.quality];
+		[this.lights.samples, this.lights.probes, this.lights.mapSize] = SHADOWS[this.quality];
 		this.cards = new Cards(gpu, CARD_SIZE[this.quality], this.root);
 		const sparks = this.sparks = new SparkPool(gpu);
 		this.sparkView = new SparkView(sparks, this.root);

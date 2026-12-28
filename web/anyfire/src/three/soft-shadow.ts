@@ -10,12 +10,16 @@ import { abs, cross, cubeTexture, dot, float, Fn, fract, interleavedGradientNois
 import type { Node } from './tsl.js';
 
 const NARROWEST = 0.004;
-const PROBES = 6;
+/** Where what throws the shadow is taken to be, when nobody looks for it. */
+const HALFWAY = 0.62;
 /** What stands closer to the surface than this (share of the way from the flame) is touching it. */
 const CLOSE = 0.86;
 
-/** `shadow.radius` holds the radius of the flame, in metres. */
-export const flameShadow = (samples: number): Node => (Fn as Node)(({ depthTexture, bd3D, distance, shadow }: Record<string, Node>) => {
+/**
+ * `shadow.radius` holds the radius of the flame, in metres. `probes`: rays that look for what is in the
+ * way. Without them every shadow is about as soft as one half way: a third of the cost, for slow GPUs.
+ */
+export const flameShadow = (samples: number, probes = 6): Node => (Fn as Node)(({ depthTexture, bd3D, distance, shadow }: Record<string, Node>) => {
 	const of = (name: string, type: string, from: Node): Node => (reference(name, type as never, from) as Node).setGroup(renderGroup);
 	const near = of('near', 'float', shadow.camera);
 	const far = of('far', 'float', shadow.camera);
@@ -42,26 +46,33 @@ export const flameShadow = (samples: number): Node => (Fn as Node)(({ depthTextu
 	// whether something is closer than a given distance: each ray asks about a different one, and the
 	// share of them that says yes tells the average.
 	const flame = of('radius', 'float', shadow).mul(0.8).div(distance).max(NARROWEST).toConst();
+	// (no wider than this many samples can hide)
+	const limit = samples * 0.011;
+	const slack = () => {
+		const facing: Node = (abs(dot(n, bd3D)) as Node).max(0.1).toConst();
+		const slope = (sqrt((float(1) as Node).sub(facing.mul(facing))) as Node).div(facing);
+		return (float(0.997) as Node).sub(slope.div(of('mapSize', 'vec2', shadow).x));
+	};
+	const lit = (float(0) as Node).toVar();
+	const gather = (spread: Node) => (Loop as Node)(samples, ({ i }: { i: Node }) => { lit.addAssign(free((vogelDiskSample as Node)(i, samples, turn), spread, 0.996)); });
+	if (!probes) {
+		gather((flame.mul((1 - HALFWAY) / HALFWAY).clamp(NARROWEST, limit) as Node).toConst());
+		return lit.div(samples);
+	}
 	const blocked = (float(0) as Node).toVar();
 	const early = (float(0) as Node).toVar();
-	(Loop as Node)(PROBES, ({ i }: { i: Node }) => {
-		const at = (vogelDiskSample as Node)(i, PROBES, turn).toConst();
+	(Loop as Node)(probes, ({ i }: { i: Node }) => {
+		const at = (vogelDiskSample as Node)(i, probes, turn).toConst();
 		blocked.addAssign((float(1) as Node).sub(free(at, flame, CLOSE)));
 		early.addAssign((float(1) as Node).sub(free(at, flame, (fract((float(i) as Node).mul(0.618034).add(noise)) as Node).mul(CLOSE))));
 	});
 	const where = (float(1) as Node).sub(early.div(blocked.max(0.001))).mul(CLOSE).clamp(0.12, CLOSE).toConst();
-	// (no wider than this many samples can hide)
-	const wide = flame.mul((float(1) as Node).sub(where).div(where)).clamp(NARROWEST, samples * 0.011);
+	const wide = flame.mul((float(1) as Node).sub(where).div(where)).clamp(NARROWEST, limit);
 	// Right behind an object the shadow is sharp: nothing was found but what touches the surface.
-	const open = blocked.div(PROBES).mul(2.5).min(1).toConst();
-	const spread = (mix(float(NARROWEST), wide, open) as Node).toConst();
-	const lit = (float(0) as Node).toVar();
-	(Loop as Node)(samples, ({ i }: { i: Node }) => { lit.addAssign(free((vogelDiskSample as Node)(i, samples, turn), spread, 0.996)); });
+	const open = blocked.div(probes).mul(2.5).min(1).toConst();
+	gather((mix(float(NARROWEST), wide, open) as Node).toConst());
 	// (three.js draws the back faces into the shadow map: at the foot of an object the samples that fall
 	// a little short of it miss them, and light would leak in. The one in the middle does not. It needs
 	// some slack where the light only grazes the surface: there one texel covers a long stretch of it.)
-	const facing: Node = (abs(dot(n, bd3D)) as Node).max(0.1).toConst();
-	const slope = (sqrt((float(1) as Node).sub(facing.mul(facing))) as Node).div(facing);
-	const slack = (float(0.997) as Node).sub(slope.div(of('mapSize', 'vec2', shadow).x));
-	return lit.div(samples).mul(mix(free(vec2(0, 0), float(0), slack), float(1), open));
+	return lit.div(samples).mul(mix(free(vec2(0, 0), float(0), slack()), float(1), open));
 });

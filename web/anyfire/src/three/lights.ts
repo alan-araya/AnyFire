@@ -55,8 +55,10 @@ export class LightPool {
 	/** Side of each of the six faces of a shadow map (pixels). */
 	mapSize = 512;
 
-	/** @internal Samples of each soft shadow. */
+	/** @internal Samples of each soft shadow, and rays that measure how soft it is. */
 	samples = 16;
+	/** @internal */
+	probes = 6;
 	private filter: unknown = null;
 	/** @internal The depth buffer is neither logarithmic nor reversed. */
 	plainDepth = true;
@@ -78,7 +80,7 @@ export class LightPool {
 			// (the filter reads the plain depth of three.js: with another kind the usual one stays)
 			if (this.plainDepth) {
 				l.shadow.normalBias = 0.004;
-				(l.shadow as unknown as { filterNode: unknown }).filterNode = this.filter ??= flameShadow(this.samples);
+				(l.shadow as unknown as { filterNode: unknown }).filterNode = this.filter ??= flameShadow(this.samples, this.probes);
 			} else {
 				l.shadow.bias = -0.001;
 				l.shadow.normalBias = 0.01;
