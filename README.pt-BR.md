@@ -28,6 +28,8 @@ Neste repositório:
 
 1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `addons/anyfire` para o seu projeto.
 2. Arraste um prefab de `addons/anyfire/prefabs` para uma cena 3D. Ele já queima ali mesmo, no editor.
+3. Para adicionar à mão os nós do addon, como o `AnyFireBurnable`, ative o AnyFire em Configurações do Projeto → Plugins:
+   com o plugin desligado, o Godot não mostra esses nós na janela de adicionar nó. Prefabs e código funcionam dos dois jeitos.
 
 Não tem autoload nem compositor, e não precisa mexer na câmera. Por código:
 
@@ -143,8 +145,8 @@ aceitam argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=pt` abre 
 
 ## Créditos
 
-- [AnyWater](https://github.com/apekshik/anywater), de apekshik: a ideia de dar à comunidade um elemento da natureza como
-  addon pronto do Godot, com uma cena para cada uso. Nenhum código nem asset dele é usado aqui.
+- [AnyWater](https://github.com/apekshik/anywater), de apekshik: água para Three.js, Blender e Unreal, e a ideia de dar à
+  comunidade um elemento da natureza pronto para usar, com uma cena para cada uso. Nenhum código nem asset dele é usado aqui.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): a demonstração de um fluido 2D num quadro virado para a câmera, que inspirou
   o modo 2D. Nenhum código nem asset dela é usado aqui.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): como os quatro pixels vizinhos dividem

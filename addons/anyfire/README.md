@@ -11,8 +11,11 @@ you move, flows around solids, lights its surroundings and sets fire to what it 
 ## Install
 
 Copy `addons/anyfire` into your project and drag a prefab from `addons/anyfire/prefabs` into a 3D scene. It burns in the
-editor too. There is nothing to enable in Project Settings → Plugins; the plugin only adds a warning when the renderer has
-no compute shaders.
+editor too. Prefabs and code need nothing else.
+
+To add the nodes by hand (`AnyFire`, `AnyFireBurnable`, `AnyFireWind`...), turn on AnyFire in Project Settings → Plugins:
+Godot leaves them out of the Add Node window while the plugin is off. The plugin also warns when the renderer has no
+compute shaders.
 
 The renderer should be **Forward+** or **Mobile**. See [Without compute shaders](#without-compute-shaders) for
 Compatibility.
@@ -90,8 +93,9 @@ sound until you show it again.
 
 ### AnyFireBurnable
 
-Put the node inside the object (or point `target` at it). It needs no special mesh, UVs or collision shape: the surface is
-sampled into a small 3D grid when the scene loads, and the fire spreads over that grid.
+Put the node inside the object (or point `target` at it). To find it in the Add Node window,
+[turn the plugin on](#install). It needs no special mesh, UVs or collision shape: the surface is sampled into a small 3D
+grid when the scene loads, and the fire spreads over that grid.
 
 ```gdscript
 $Tree/AnyFireBurnable.ignite(hit.position)            # lights the surface around a point

@@ -27,6 +27,8 @@ In this repository:
 
 1. Get [the repository](https://github.com/alan-araya/AnyFire) and copy its `addons/anyfire` folder into your project.
 2. Drag a prefab from `addons/anyfire/prefabs` into a 3D scene. It already burns there, in the editor.
+3. To add the addon's own nodes by hand, such as `AnyFireBurnable`, turn on AnyFire in Project Settings → Plugins: Godot
+   leaves them out of the Add Node window while the plugin is off. Prefabs and code work either way.
 
 There is no autoload, no compositor and nothing to add to the camera. From code:
 
@@ -142,8 +144,8 @@ arguments: `godot --path . -- --cena=objetos --q=ultra --lang=es` opens one dire
 
 ## Credits
 
-- [AnyWater](https://github.com/apekshik/anywater), by apekshik: the idea of giving the community a natural element as
-  a ready-made Godot addon, with a scene for each use. No code or assets from it are used.
+- [AnyWater](https://github.com/apekshik/anywater), by apekshik: water for Three.js, Blender and Unreal, and the idea of
+  giving the community a natural element ready to use, with a scene for each use. No code or assets from it are used.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): the demo of a 2D fluid on a billboard that inspired the 2D mode. No code or
   assets from it are used.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): how the pixels of a quad share samples.
