@@ -45,6 +45,8 @@ export default defineConfig({
 		emptyOutDir: true,
 		target: 'es2022',
 		chunkSizeWarningLimit: 1500,
+		// o three.js e o Rapier vão dentro do site, e a licença deles pede que o aviso vá junto
+		license: { fileName: 'licenses.txt' },
 		rollupOptions: { input: Object.fromEntries(['index', 'scene', 'editor', 'compare'].map((n) => [n, path.join(EXAMPLES, n + '.html')])) },
 	},
 });

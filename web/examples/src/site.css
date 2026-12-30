@@ -35,7 +35,9 @@ canvas.torch.lit { opacity: 1; }
 .menu footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-top: 18px; }
 .keys { display: flex; align-items: center; gap: 9px; margin: 0; }
 .keys kbd + kbd, .keys kbd:nth-of-type(2) { margin-left: 14px; }
-.menu footer a { color: var(--ember); font-weight: 700; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.links a { color: var(--dim); }
+.links a:first-child { color: var(--ember); font-weight: 700; }
 .side { padding: 16px 18px 18px; border-color: var(--ember); border-left-width: 4px; }
 .side h2 { margin-bottom: 9px; color: var(--ember); font-size: 18px; }
 .side .choices + h2 { margin-top: 22px; }

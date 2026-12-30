@@ -30,6 +30,9 @@ for (const u of ['index.html', 'compare.html', 'editor.html', ...catalog.map((c)
 		console.log(`FALHOU ${name}: ${e.message.slice(0, 600)}`);
 	}
 }
+// as bibliotecas que vão dentro do JavaScript levam a licença junto
+const licenses = await page.run(() => fetch('licenses.txt').then((r) => (r.ok ? r.text() : '')));
+for (const name of ['three', '@dimforge/rapier3d-compat']) if (!licenses.includes(`## ${name} - `)) { failed++; console.log(`FALHOU licenses.txt: falta ${name}`); }
 await page.close();
 console.log(failed ? `${failed} página(s) com problema` : 'O site inteiro abre sem erro.');
 process.exit(failed ? 1 : 0);

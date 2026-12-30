@@ -46,7 +46,9 @@ function draw(): void {
 		card(DRACARYS, 'menu/dracarys.webp', 'Dracarys', 'The dragon where it all began, in its own project', true));
 	const keys = el('p', { class: 'keys' }, el('kbd', {}, '← ↑ ↓ →'), tr('choose'), el('kbd', {}, 'Enter'), tr('open'));
 	const main = el('main', {}, el('header', {}, el('h1', {}, 'AnyFire'), el('p', {}, tr('Real-time simulated fire for three.js'))), cards,
-		el('footer', {}, keys, el('a', { href: REPOSITORY }, tr('Use it in your project'))));
+		el('footer', {}, keys, el('span', { class: 'links' }, el('a', { href: REPOSITORY }, tr('Use it in your project')),
+			// o arquivo nasce com o site: em desenvolvimento ele não existe
+			import.meta.env.PROD && el('a', { href: file('licenses.txt') }, tr('Licenses')))));
 	document.querySelectorAll('main, aside').forEach((e) => { e.remove(); });
 	document.body.append(main, side());
 	void tellGpu();

@@ -1,6 +1,7 @@
 # Plano: AnyFire em Godot e em three.js
 
-28/12/2026 · feito, na branch `feat/threejs`: as sete [fases](#fases) estão prontas. Falta publicar, que [depende de você](#o-que-depende-de-você).
+28/12/2026 · feito: as sete [fases](#fases) estão prontas, e na `master` desde 30/12/2026. Falta publicar o pacote no npm, que
+[depende de você](#o-que-depende-de-você).
 Como foi: [devblog](devblog/2026-12-28-threejs.md).
 
 ## A ideia
@@ -185,8 +186,10 @@ O primeiro teste pode rodar no GitHub Actions. O segundo precisa de uma placa de
 1. A arquitetura e a ordem das fases: aprovadas em 28/12/2026, com uma pasta por engine.
 2. Os pacotes do npm: aprovados junto com o plano. A fase 0 não precisa de nenhum. A fase 1 usa `three` (19 MB), `@types/three` (2 MB),
    `typescript` (4 MB) e `vite` (3 MB, fora as dependências dele); a 4, `@dimforge/rapier3d-compat` (15 MB).
-3. Publicar no npm e no GitHub Pages, que dependem da sua conta. O nome `anyfire` estava livre no npm em 28/12/2026. O pacote já se
-   instala num projeto vazio (`npm run install-test`), e o site já abre num subcaminho (`npm run site`).
+3. Publicar no npm, com a sua conta. O nome `anyfire` estava livre em 28/12/2026, e o pacote já se instala num projeto vazio
+   (`npm run install-test`).
+4. Ligar o GitHub Pages no repositório (Settings > Pages, fonte "GitHub Actions"). Com ele ligado, cada entrada na `master` publica o
+   site de exemplos em https://alan-araya.github.io/AnyFire/.
 
 ## Uma correção feita na fase 0
 

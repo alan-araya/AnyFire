@@ -12,6 +12,8 @@
 
 ![A swung torch, a fireball, an explosion, a flamethrower, a burning house and a dragon](docs/media/anyfire.webp)
 
+**[Open the examples in your browser](https://alan-araya.github.io/AnyFire/)**: nine scenes, a profile editor and both engines side by side, with nothing to install.
+
 No flipbooks and no sprites: every flame is a small fluid simulation that runs on the GPU. It trails behind the torch
 you swing, wraps around a column, lights the wall next to it and sets fire to the crate it touches.
 
@@ -119,7 +121,7 @@ both.
 ## The scenes
 
 In Godot, open `godot/project.godot` in the editor and press F5, or run `godot --path godot` in the repository's folder. In the
-browser, `npm run dev` in `web`: the nine AnyFire scenes are there too (Dracarys and the corridor are only in Godot).
+browser, [open the site](https://alan-araya.github.io/AnyFire/): the nine AnyFire scenes are there too (Dracarys and the corridor are only in Godot).
 
 | | | |
 |---|---|---|
