@@ -191,4 +191,5 @@ O primeiro teste pode rodar no GitHub Actions. O segundo precisa de uma placa de
 ## Uma correção feita na fase 0
 
 Os três READMEs e o devblog diziam que o AnyWater é um addon do Godot, com uma cena para cada uso. Não é: ele tem versões para
-Three.js, Blender e Unreal, e nenhuma para Godot. A versão errada continua na `master` até esta branch ser mesclada.
+Three.js, Blender e Unreal, e nenhuma para Godot. Na `master`, os READMEs foram corrigidos em 29/12/2026, pelo PR 11; o devblog
+é corrigido por esta branch.

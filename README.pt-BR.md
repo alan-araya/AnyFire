@@ -32,6 +32,8 @@ Neste repositório:
 1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `godot/addons/anyfire` para a pasta `addons` do seu
    projeto.
 2. Arraste um prefab de `addons/anyfire/prefabs` para uma cena 3D. Ele já queima ali mesmo, no editor.
+3. Para adicionar à mão os nós do addon, como o `AnyFireBurnable`, ative o AnyFire em Configurações do Projeto → Plugins:
+   com o plugin desligado, o Godot não mostra esses nós na janela de adicionar nó. Prefabs e código funcionam dos dois jeitos.
 
 Não tem autoload nem compositor, e não precisa mexer na câmera. Por código:
 
@@ -194,9 +196,9 @@ aceitam argumentos: `godot --path godot -- --cena=objetos --q=ultra --lang=pt` a
 
 ## Créditos
 
-- [AnyWater](https://github.com/apekshik/anywater), de apekshik: um oceano em Three.js, Blender e Unreal. Vieram dele as
-  ideias de um elemento da natureza pronto para a comunidade, de um arquivo de perfis comum a todas as engines e de medir
-  quanto uma difere da outra. Nenhum código nem asset dele é usado aqui.
+- [AnyWater](https://github.com/apekshik/anywater), de apekshik: um oceano em Three.js, Blender e Unreal. Vieram dele três
+  ideias: um elemento da natureza pronto para a comunidade usar, mostrado em várias cenas; um arquivo de perfis comum a
+  todas as engines; e medir quanto uma difere da outra. Nenhum código nem asset dele é usado aqui.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): a demonstração de um fluido 2D num quadro virado para a câmera, que inspirou
   o modo 2D. Nenhum código nem asset dela é usado aqui.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): como os quatro pixels vizinhos dividem
