@@ -1,0 +1,457 @@
+{
+	"brazier": {
+		"name": "Brazier",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/brazier/brazier.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.93, 0.0],
+				"props": {
+					"profile": "brazier",
+					"loop_sound": "campfire_loop",
+					"sound_db": -4.0,
+					"volume_distance": 9.0
+				}
+			},
+			{
+				"name": "Embers",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../Fire",
+					"meshes": ["../Model/Coals"],
+					"energy": 5.0,
+					"coverage": 0.62
+				}
+			}
+		]
+	},
+	"campfire": {
+		"name": "Campfire",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/campfire/campfire.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.12, 0.0],
+				"props": {
+					"profile": "campfire",
+					"floor_enabled": true,
+					"floor_offset": -0.12,
+					"loop_sound": "campfire_loop",
+					"volume_distance": 12.0
+				}
+			},
+			{
+				"name": "Embers",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../Fire",
+					"meshes": ["../Model/Logs", "../Model/Ash"],
+					"energy": 5.0,
+					"noise_size": 0.06,
+					"coverage": 0.42,
+					"falloff": 0.3
+				}
+			}
+		]
+	},
+	"candles": {
+		"name": "Candles",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/candles/candles.glb"
+			},
+			{
+				"name": "FireTall",
+				"type": "AnyFire",
+				"position": [-0.1178, 0.2, -0.0012],
+				"props": {
+					"profile": "candle",
+					"wind_scale": 0.25,
+					"volume_distance": 0.9,
+					"sleep_distance": 40.0
+				}
+			},
+			{
+				"name": "WaxTall",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../FireTall",
+					"meshes": ["../Model/CandleTall"],
+					"color": [1.0, 0.42, 0.12],
+					"energy": 0.9,
+					"noise_amount": 0.0,
+					"falloff": 0.022,
+					"cool_time": 0.6
+				}
+			},
+			{
+				"name": "FireMid",
+				"type": "AnyFire",
+				"position": [0.0022, 0.13, -0.0012],
+				"props": {
+					"profile": "candle",
+					"wind_scale": 0.25,
+					"volume_distance": 0.9,
+					"sleep_distance": 40.0
+				}
+			},
+			{
+				"name": "WaxMid",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../FireMid",
+					"meshes": ["../Model/CandleMid"],
+					"color": [1.0, 0.42, 0.12],
+					"energy": 0.9,
+					"noise_amount": 0.0,
+					"falloff": 0.022,
+					"cool_time": 0.6
+				}
+			},
+			{
+				"name": "FireShort",
+				"type": "AnyFire",
+				"position": [0.1178, 0.07, -0.0012],
+				"props": {
+					"profile": "candle",
+					"wind_scale": 0.25,
+					"volume_distance": 0.9,
+					"sleep_distance": 40.0
+				}
+			},
+			{
+				"name": "WaxShort",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../FireShort",
+					"meshes": ["../Model/CandleShort"],
+					"color": [1.0, 0.42, 0.12],
+					"energy": 0.9,
+					"noise_amount": 0.0,
+					"falloff": 0.022,
+					"cool_time": 0.6
+				}
+			}
+		]
+	},
+	"crystal_brazier": {
+		"name": "CrystalBrazier",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/crystal_brazier/crystal_brazier.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.98, 0.0],
+				"props": {
+					"profile": "arcane",
+					"loop_sound": "arcane_loop",
+					"volume_distance": 9.0
+				}
+			},
+			{
+				"name": "Embers",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../Fire",
+					"meshes": ["../Model/Runes"],
+					"color": [0.25, 0.6, 1.0],
+					"energy": 2.4,
+					"noise_size": 0.12,
+					"noise_amount": 0.55,
+					"coverage": 0.7,
+					"speed": 0.35,
+					"cool_time": 2.0
+				}
+			}
+		]
+	},
+	"explosion": {
+		"name": "Explosion",
+		"type": "AnyFireExplosion",
+		"children": [
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.35, 0.0],
+				"props": {
+					"profile": "explosion",
+					"mode": 1,
+					"emitting": false,
+					"floor_enabled": true,
+					"floor_offset": -0.35
+				}
+			},
+			{
+				"name": "Shock",
+				"type": "MeshInstance3D",
+				"props": {
+					"visible": false,
+					"material_override": {
+						"type": "ShaderMaterial",
+						"shader": "addons/anyfire/shaders/anyfire_shockwave.gdshader"
+					},
+					"cast_shadow": 0,
+					"mesh": {
+						"type": "SphereMesh",
+						"radius": 1.0,
+						"height": 2.0
+					}
+				}
+			},
+			{
+				"name": "Sound",
+				"type": "AudioStreamPlayer3D",
+				"props": {
+					"stream": {
+						"type": "AudioStreamRandomizer",
+						"streams_count": 3,
+						"stream_0/stream": "explosion_1",
+						"stream_1/stream": "explosion_2",
+						"stream_2/stream": "explosion_3"
+					},
+					"unit_size": 14.0,
+					"max_db": 0.0,
+					"max_distance": 260.0,
+					"attenuation_filter_cutoff_hz": 6000.0
+				}
+			},
+			{
+				"name": "Scorch",
+				"type": "MeshInstance3D",
+				"props": {
+					"visible": false,
+					"material_override": {
+						"type": "ShaderMaterial",
+						"render_priority": -10,
+						"shader": "addons/anyfire/shaders/anyfire_scorch.gdshader",
+						"shader_parameter/mark": "addons/anyfire/props/scorch.png"
+					},
+					"cast_shadow": 0,
+					"mesh": {
+						"type": "BoxMesh"
+					}
+				}
+			}
+		]
+	},
+	"explosive_barrel": {
+		"name": "ExplosiveBarrel",
+		"type": "AnyFireExplosiveBarrel",
+		"props": {
+			"mass": 18.0,
+			"explosion": "explosion",
+			"debris": "barrel_debris"
+		},
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/explosive_barrel/explosive_barrel.glb"
+			},
+			{
+				"name": "Shape",
+				"type": "CollisionShape3D",
+				"position": [0.0, 0.44, 0.0],
+				"props": {
+					"shape": {
+						"type": "CylinderShape3D",
+						"height": 0.88,
+						"radius": 0.29
+					}
+				}
+			}
+		]
+	},
+	"fire_barrel": {
+		"name": "FireBarrel",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/fire_barrel/fire_barrel.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.8, 0.0],
+				"props": {
+					"profile": "barrel_fire",
+					"loop_sound": "bigfire_loop",
+					"sound_db": -2.0,
+					"volume_distance": 11.0
+				}
+			},
+			{
+				"name": "Embers",
+				"type": "AnyFireEmbers",
+				"props": {
+					"fire": "../Fire",
+					"meshes": ["../Model/Wood", "../Model/Drum"],
+					"energy": 5.0,
+					"noise_size": 0.09,
+					"coverage": 0.45,
+					"falloff": 0.17
+				}
+			}
+		]
+	},
+	"fireball": {
+		"name": "Fireball",
+		"type": "AnyFireProjectile",
+		"props": {
+			"impact": "explosion"
+		},
+		"children": [
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"props": {
+					"profile": "fireball",
+					"mode": 1,
+					"loop_sound": "fireball_loop"
+				}
+			}
+		]
+	},
+	"flamethrower": {
+		"name": "Flamethrower",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/flamethrower/flamethrower.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.078, -0.86],
+				"props": {
+					"profile": "flamethrower",
+					"mode": 1,
+					"ignites": 5.0,
+					"loop_sound": "flamethrower_loop"
+				}
+			}
+		]
+	},
+	"gas_burner": {
+		"name": "GasBurner",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/gas_burner/gas_burner.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.0665, 0.0],
+				"quaternion": [0.0, 0.05607, 0.0, 0.998427],
+				"props": {
+					"profile": "gas_burner",
+					"loop_sound": "gas_loop",
+					"volume_distance": 2.6
+				}
+			}
+		]
+	},
+	"ground_fire": {
+		"name": "GroundFire",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.04, 0.0],
+				"props": {
+					"profile": "ground_fire",
+					"floor_enabled": true,
+					"floor_offset": -0.04,
+					"loop_sound": "brush_loop",
+					"volume_distance": 14.0
+				}
+			}
+		]
+	},
+	"hand_torch": {
+		"name": "HandTorch",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/hand_torch/hand_torch.glb",
+				"children": [
+					{
+						"name": "HandTorch",
+						"props": {
+							"cast_shadow": 0
+						}
+					}
+				]
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.4, 0.0],
+				"props": {
+					"profile": "torch",
+					"loop_sound": "torch_loop",
+					"volume_distance": 5.0
+				}
+			}
+		]
+	},
+	"rocket_nozzle": {
+		"name": "RocketNozzle",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Model",
+				"model": "addons/anyfire/props/rocket_nozzle/rocket_nozzle.glb"
+			},
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.62, 1.1, 0.0],
+				"quaternion": [0.0, -0.707107, 0.0, 0.707107],
+				"props": {
+					"profile": "rocket",
+					"mode": 1,
+					"loop_sound": "rocket_loop"
+				}
+			}
+		]
+	},
+	"smoke_column": {
+		"name": "SmokeColumn",
+		"type": "Node3D",
+		"children": [
+			{
+				"name": "Fire",
+				"type": "AnyFire",
+				"position": [0.0, 0.1, 0.0],
+				"props": {
+					"profile": "smoke_column",
+					"floor_enabled": true,
+					"floor_offset": -0.1,
+					"volume_distance": 25.0
+				}
+			}
+		]
+	}
+}

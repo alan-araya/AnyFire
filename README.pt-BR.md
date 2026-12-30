@@ -2,9 +2,10 @@
 
 [English](README.md) · **Português (Brasil)** · [Español](README.es.md)
 
-**Fogo simulado em tempo real para o Godot 4.8: é só pôr na cena que ele se mexe, ilumina, se espalha e queima as coisas**
+**Fogo simulado em tempo real para o Godot 4.8 e o three.js: é só pôr na cena que ele se mexe, ilumina, se espalha e queima as coisas**
 
 [![Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?style=for-the-badge&logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![three.js](https://img.shields.io/badge/three.js-r188%20%C2%B7%20WebGPU-049ef4?style=for-the-badge&logo=threedotjs&logoColor=white)](web/anyfire/README.md)
 [![Compute shaders](https://img.shields.io/badge/fluido-compute%20shaders-ac162c?style=for-the-badge&logo=vulkan&logoColor=white)](docs/FISICA.md)
 [![MIT](https://img.shields.io/badge/licença-MIT-ff7a1a?style=for-the-badge)](LICENSE)
 [![Feito com Claude Code](https://img.shields.io/badge/feito%20com-Claude%20Code-d97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://claude.ai/code)
@@ -16,17 +17,20 @@ quando você balança a tocha, contorna a coluna, ilumina a parede ao lado e põ
 
 Neste repositório:
 
-- **o addon** ([`addons/anyfire`](addons/anyfire/README.md), em inglês): não depende de mais nada, licença MIT, 14 prefabs
-  prontos para copiar para o seu projeto;
-- **nove cenas** que mostram o addon em uso, com menu em inglês, português e espanhol;
+- **o addon do Godot** ([`godot/addons/anyfire`](godot/addons/anyfire/README.md), em inglês): não depende de mais nada, licença MIT,
+  14 prefabs prontos para copiar para o seu projeto;
+- **o pacote para three.js** ([`web/anyfire`](web/anyfire/README.md), em inglês): os mesmos nós, prefabs, perfis e a mesma física no
+  navegador;
+- **nove cenas** que mostram os dois em uso, com menu em inglês, português e espanhol;
 - **Dracarys**, onde tudo começou: um dragão numa simulação de 14 milhões de células e um corredor de castelo com dez
   tochas simuladas. [A física do fogo por trás do AnyFire](docs/fire-physics-behind.pt-BR.md) mostra como funcionam.
 
 **Autor:** Alan Araya. Código produzido com o Claude, em sessões do Claude Code.
 
-## Usar no seu projeto
+## Usar no Godot
 
-1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `addons/anyfire` para o seu projeto.
+1. Baixe [o repositório](https://github.com/alan-araya/AnyFire) e copie a pasta `godot/addons/anyfire` para a pasta `addons` do seu
+   projeto.
 2. Arraste um prefab de `addons/anyfire/prefabs` para uma cena 3D. Ele já queima ali mesmo, no editor.
 3. Para adicionar à mão os nós do addon, como o `AnyFireBurnable`, ative o AnyFire em Configurações do Projeto → Plugins:
    com o plugin desligado, o Godot não mostra esses nós na janela de adicionar nó. Prefabs e código funcionam dos dois jeitos.
@@ -50,9 +54,50 @@ bum.global_position = onde
 vida -= 10.0 * AnyFireServer.heat_at(global_position) * delta
 ```
 
-O [README do addon](addons/anyfire/README.md) traz os nós, as configurações, os custos e as dicas (em inglês).
+O [README do addon](godot/addons/anyfire/README.md) traz os nós, as configurações, os custos e as dicas (em inglês).
 
 ![Os catorze prefabs](docs/media/anyfire-prefabs.jpg)
+
+## Usar no three.js
+
+```
+npm install anyfire three
+npx anyfire-assets public/anyfire
+```
+
+```js
+import { AnyFireBurnable, AnyFireServer } from 'anyfire';
+
+const server = new AnyFireServer(renderer, scene, camera, { assets: '/anyfire/' });      // um WebGPURenderer
+scene.add(await server.prefab('campfire'));
+
+const burnable = new AnyFireBurnable();      // para queimar uma malha sua
+crate.add(burnable);
+burnable.ignite(hit.point);
+
+renderer.setAnimationLoop(() => {
+	server.update();
+	renderer.render(scene, camera);
+});
+```
+
+O [README do pacote](web/anyfire/README.md) traz a API inteira (em inglês). Para rodar os exemplos deste repositório: `npm install` e
+`npm run dev` na pasta `web`.
+
+> O pacote ainda não está no npm. Até lá, `npm install` e `npm pack -w anyfire` na pasta `web` geram um `.tgz` que você instala no
+> seu projeto no lugar dele.
+
+### Uma física, duas engines
+
+Ninguém escreve a simulação duas vezes. Uma ferramenta do projeto converte os compute shaders do addon para WebGPU, junto com as
+funções que desenham as chamas, e exporta os perfis, os prefabs e as cenas. Um teste então grava os passos de 30 fogos no
+Godot, repete no navegador e compara o gás célula a célula.
+
+![Três fogos, cada um metade no Godot e metade no three.js](docs/media/anyfire-engines.jpg)
+
+*O mesmo passo do mesmo fogo: em cada imagem, Godot à esquerda e three.js à direita.*
+
+Um perfil feito num abre no outro: os exemplos têm um editor que mostra a chama enquanto você a molda, e salva para os dois.
 
 ## O que ele faz
 
@@ -69,26 +114,29 @@ O [README do addon](addons/anyfire/README.md) traz os nós, as configurações, 
 - **Vento e sólidos.** A chama se inclina com o vento e contorna os sólidos que você marcar.
 - **O seu próprio fogo.** Um perfil é um recurso com o combustível, o movimento e as cores. Duplique um, mude no inspetor
   e veja a chama mudar no editor.
-- **Todos os renderizadores.** Forward+ e Mobile rodam a simulação. O Compatibility não tem compute shaders: ali as chamas
-  são desenhadas com ruído e os objetos queimam com um modelo mais simples, com os mesmos nós, sinais, luzes e sons.
+- **Todos os renderizadores.** Forward+, Mobile e WebGPU rodam a simulação. O Compatibility e o WebGL 2 não têm compute shaders:
+  ali as chamas são desenhadas com ruído e os objetos queimam com um modelo mais simples, com os mesmos nós, sinais, luzes e sons.
 
 ## As cenas
 
-Abra o projeto e aperte F5, ou rode `godot --path .` na pasta dele. O menu começa em inglês; troque o idioma no painel da direita.
+No Godot, abra `godot/project.godot` no editor e aperte F5, ou rode `godot --path godot` na pasta do repositório. No navegador,
+`npm run dev` em `web`: as nove cenas do AnyFire também estão lá (a Dracarys e o corredor, só no Godot). O menu começa em
+inglês; troque o idioma no painel da direita.
 
 | | | |
 |---|---|---|
-| ![](assets/ui/menu/galeria.jpg)<br>**Galeria**<br>todos os fogos prontos, da vela ao foguete | ![](assets/ui/menu/tocha.jpg)<br>**Tocha na mão**<br>balance com o mouse: a chama 3D ao lado da 2D | ![](assets/ui/menu/fogueira.jpg)<br>**Fogueira**<br>uma clareira à noite, com brasas e fumaça |
-| ![](assets/ui/menu/bola.jpg)<br>**Bola de fogo**<br>jogue: ela explode, empurra e põe fogo | ![](assets/ui/menu/explosao.jpg)<br>**Explosão**<br>reação em cadeia, também em câmera lenta | ![](assets/ui/menu/objetos.jpg)<br>**Objetos em chamas**<br>clique na árvore, no feno, na carroça ou no caixote para acender; `Shift` + clique joga água |
-| ![](assets/ui/menu/casa.jpg)<br>**A casa**<br>da porta ao telhado, até sobrar só a estrutura | ![](assets/ui/menu/lanca.jpg)<br>**Lança-chamas**<br>o jato bate, contorna e põe fogo | ![](assets/ui/menu/cem.jpg)<br>**Cem tochas**<br>teste de desempenho, até 400 |
-| ![](assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.pt-BR.md)**<br>o dragão e a simulação grande | ![](assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/fire-physics-behind.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
+| ![](godot/assets/ui/menu/galeria.jpg)<br>**Galeria**<br>todos os fogos prontos, da vela ao foguete | ![](godot/assets/ui/menu/tocha.jpg)<br>**Tocha na mão**<br>balance com o mouse: a chama 3D ao lado da 2D | ![](godot/assets/ui/menu/fogueira.jpg)<br>**Fogueira**<br>uma clareira à noite, com brasas e fumaça |
+| ![](godot/assets/ui/menu/bola.jpg)<br>**Bola de fogo**<br>jogue: ela explode, empurra e põe fogo | ![](godot/assets/ui/menu/explosao.jpg)<br>**Explosão**<br>reação em cadeia, também em câmera lenta | ![](godot/assets/ui/menu/objetos.jpg)<br>**Objetos em chamas**<br>clique na árvore, no feno, na carroça ou no caixote para acender; `Shift` + clique joga água |
+| ![](godot/assets/ui/menu/casa.jpg)<br>**A casa**<br>da porta ao telhado, até sobrar só a estrutura | ![](godot/assets/ui/menu/lanca.jpg)<br>**Lança-chamas**<br>o jato bate, contorna e põe fogo | ![](godot/assets/ui/menu/cem.jpg)<br>**Cem tochas**<br>teste de desempenho, até 400 |
+| ![](godot/assets/ui/menu/dragao.jpg)<br>**[Dracarys](docs/fire-physics-behind.pt-BR.md)**<br>o dragão e a simulação grande | ![](godot/assets/ui/menu/corredor.jpg)<br>**[Corredor das tochas](docs/fire-physics-behind.pt-BR.md#o-corredor-do-castelo)**<br>dez tochas volumétricas e escudos de aço | |
 
 Cada cena mostra as suas teclas. Em todas: `Tab` próxima cena, `H` esconde a interface, `F11` tela cheia, `Esc` menu.
 O idioma e a qualidade do fogo se escolhem no menu.
 
 ## Quanto custa
 
-Medido numa RTX 4060 Laptop a 1600×900, qualidade alta. Todas as cenas abaixo ficam em 60 quadros por segundo, que é o
+No Godot, medido numa RTX 4060 Laptop a 1600×900, qualidade alta. (Os números do navegador estão no
+[README do pacote](web/anyfire/README.md#cost-and-budgets).) Todas as cenas abaixo ficam em 60 quadros por segundo, que é o
 limite do monitor usado, e o quadro mais lento leva de 17 a 18 ms.
 
 | cena | fogos acesos | células 3D | simulação (GPU) | desenho da cena (GPU) |
@@ -133,20 +181,24 @@ Dois documentos vão mais fundo:
 
 | pasta | conteúdo |
 |---|---|
-| `addons/anyfire` | o addon: nós (`src`), shaders, prefabs, perfis, sons e modelos |
-| `scenes/anyfire`, `scripts/demos` | as nove cenas do AnyFire |
-| `scenes/menu.tscn`, `scripts/ui`, `translations` | menu, interface e idiomas |
-| `scenes/main.tscn`, `scenes/corredor.tscn`, `scripts`, `shaders` | [Dracarys](docs/fire-physics-behind.pt-BR.md) e o corredor das tochas, com um solver próprio |
-| `tools` | o que gera os modelos, as texturas, os sons, as cenas e as imagens, e as bancadas de teste |
+| `godot/addons/anyfire` | o addon: nós (`src`), shaders, prefabs, perfis, sons e modelos |
+| `godot/scenes/anyfire`, `godot/scripts/demos` | as nove cenas do AnyFire |
+| `godot/scenes/menu.tscn`, `godot/scripts/ui`, `godot/translations` | menu, interface e idiomas |
+| `godot/scenes/main.tscn`, `godot/scenes/corredor.tscn`, `godot/scripts`, `godot/shaders` | [Dracarys](docs/fire-physics-behind.pt-BR.md) e o corredor das tochas, com um solver próprio |
+| `web/anyfire` | o pacote npm para three.js: nós, shaders convertidos, modelos e sons |
+| `web/examples` | o site de exemplos: menu, as nove cenas, o editor de perfis e a comparação |
+| `web/tools`, `shared` | o que converte o addon, confere se as duas versões são iguais e testa o pacote · o que o Godot exporta para as outras engines |
+| `godot/tools` | o que gera os modelos, as texturas, os sons, as cenas e as imagens, e as bancadas de teste |
 | `docs` | a [física do fogo](docs/fire-physics-behind.pt-BR.md), as [equações](docs/FISICA.md) e o [devblog](docs/devblog/README.md) |
 
 O [`CLAUDE.md`](CLAUDE.md) tem as regras de trabalho, os comandos de teste e o mapa arquivo a arquivo. As cenas também
-aceitam argumentos: `godot --path . -- --cena=objetos --q=ultra --lang=pt` abre uma direto, e `--cena=list` mostra os nomes.
+aceitam argumentos: `godot --path godot -- --cena=objetos --q=ultra --lang=pt` abre uma direto, e `--cena=list` mostra os nomes.
 
 ## Créditos
 
-- [AnyWater](https://github.com/apekshik/anywater), de apekshik: água para Three.js, Blender e Unreal, e a ideia de dar à
-  comunidade um elemento da natureza pronto para usar, com uma cena para cada uso. Nenhum código nem asset dele é usado aqui.
+- [AnyWater](https://github.com/apekshik/anywater), de apekshik: um oceano em Three.js, Blender e Unreal. Vieram dele três
+  ideias: um elemento da natureza pronto para a comunidade usar, mostrado em várias cenas; um arquivo de perfis comum a
+  todas as engines; e medir quanto uma difere da outra. Nenhum código nem asset dele é usado aqui.
 - [rAnMA (@r4nM4_64)](https://x.com/r4nM4_64): a demonstração de um fluido 2D num quadro virado para a câmera, que inspirou
   o modo 2D. Nenhum código nem asset dela é usado aqui.
 - Eric Penner, "Shader Amortization using Pixel Quad Message Passing" (GPU Pro 2): como os quatro pixels vizinhos dividem

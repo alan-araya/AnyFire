@@ -1,0 +1,191 @@
+{
+	"gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+	"cases": {
+		"arcane": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": -0.067,
+			"soot": -0.037
+		},
+		"barrel_fire": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": -0.234,
+			"soot": -0.129
+		},
+		"blast_air": {
+			"steps": 48,
+			"same": 0.99998,
+			"heat": -0.012,
+			"soot": 0.001
+		},
+		"blast_ground": {
+			"steps": 130,
+			"same": 0.99998,
+			"heat": -0.254,
+			"soot": -0.082
+		},
+		"brazier": {
+			"steps": 90,
+			"same": 0.99998,
+			"heat": -0.014,
+			"soot": 0.01
+		},
+		"burn_crate": {
+			"steps": 300,
+			"same": 0.99995,
+			"heat": -5.354,
+			"soot": -0.596,
+			"burn": 0.99458,
+			"consumed": -0.113
+		},
+		"burn_hay": {
+			"steps": 420,
+			"same": 1,
+			"heat": -0.998,
+			"soot": -1.014,
+			"burn": 0.9999,
+			"consumed": -0.003
+		},
+		"burn_tree": {
+			"steps": 420,
+			"same": 1,
+			"heat": 2.278,
+			"soot": 1.585,
+			"burn": 0.99412,
+			"consumed": 0.652
+		},
+		"campfire": {
+			"steps": 120,
+			"same": 0.99999,
+			"heat": 0.072,
+			"soot": -0.025
+		},
+		"campfire_solids": {
+			"steps": 90,
+			"same": 0.99998,
+			"heat": -0.175,
+			"soot": -0.147
+		},
+		"campfire_sparks": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": 0.055,
+			"soot": 0.001
+		},
+		"candle": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": 0.002,
+			"soot": 0
+		},
+		"card_brazier": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": -0.205,
+			"soot": -0.64
+		},
+		"card_campfire": {
+			"steps": 90,
+			"same": 1,
+			"heat": -0.052,
+			"soot": 0.147
+		},
+		"card_candle": {
+			"steps": 90,
+			"same": 0.99998,
+			"heat": 0.004,
+			"soot": 0
+		},
+		"card_smoke": {
+			"steps": 90,
+			"same": 1,
+			"heat": -0.146,
+			"soot": 0.098
+		},
+		"card_swing": {
+			"steps": 90,
+			"same": 1,
+			"heat": 0.336,
+			"soot": 0.052
+		},
+		"card_torch": {
+			"steps": 90,
+			"same": 1,
+			"heat": -0.102,
+			"soot": -0.177
+		},
+		"embers": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": 0.091,
+			"soot": 0.028
+		},
+		"explosion": {
+			"steps": 90,
+			"same": 0.99998,
+			"heat": -0.023,
+			"soot": -0.008
+		},
+		"fireball": {
+			"steps": 90,
+			"same": 0.99967,
+			"heat": 0.023,
+			"soot": 0.042
+		},
+		"fireball_fly": {
+			"steps": 60,
+			"same": 0.99996,
+			"heat": 0.009,
+			"soot": 0.023
+		},
+		"flamethrower": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": -0.017,
+			"soot": -0.063
+		},
+		"gas_burner": {
+			"steps": 90,
+			"same": 0.99976,
+			"heat": -0.018,
+			"soot": 0
+		},
+		"ground_fire": {
+			"steps": 90,
+			"same": 1,
+			"heat": -0.033,
+			"soot": -0.059
+		},
+		"rocket": {
+			"steps": 90,
+			"same": 0.99864,
+			"heat": -0.758,
+			"soot": -0.045
+		},
+		"rocket_sparks": {
+			"steps": 60,
+			"same": 0.99864,
+			"heat": -0.171,
+			"soot": 0.171
+		},
+		"smoke_column": {
+			"steps": 90,
+			"same": 1,
+			"heat": 0.01,
+			"soot": -0.126
+		},
+		"torch": {
+			"steps": 90,
+			"same": 0.99998,
+			"heat": -0.022,
+			"soot": 0.311
+		},
+		"torch_swing": {
+			"steps": 90,
+			"same": 0.99999,
+			"heat": 0.488,
+			"soot": 1.482
+		}
+	}
+}

@@ -15,7 +15,7 @@ aquecido. As brasas são partículas de GPU arrastadas pelo próprio campo de ve
 **Autor:** Alan Araya. O original e este porte foram produzidos pelo Claude Fable 5.2 em sessões do Claude Code.
 
 O dragão e o corredor do castelo dividem um solver próprio, ajustado para um fogo muito detalhado. Os fogos para copiar
-para o seu projeto estão no [addon](../addons/anyfire/README.md).
+para o seu projeto estão no [addon](../godot/addons/anyfire/README.md).
 
 Esta página mostra essa simulação grande por inteiro: o algoritmo, o que queima, o corredor, como rodar e quanto custa.
 Para as equações, uma a uma e em palavras simples, com imagens com e sem cada etapa, leia
@@ -70,11 +70,11 @@ pedra. As brasas batem nesse volume.
 
 ![O boneco depois de uma cuspida, atrás do escudo](media/boneco.jpg)
 
-**Reaproveitar um alvo:** cada um é um prefab em `scenes/burnables/` (um nó `Burnable`, o modelo importado
-e um `BurnableMaterial` `.tres` em `assets/burnables/`). Para criar outro, modele uma malha fechada (10 a
+**Reaproveitar um alvo:** cada um é um prefab em `godot/scenes/burnables/` (um nó `Burnable`, o modelo importado
+e um `BurnableMaterial` `.tres` em `godot/assets/burnables/`). Para criar outro, modele uma malha fechada (10 a
 30 mil vértices, arestas de 2 a 4 cm), duplique um prefab e um material, ajuste os números e acrescente-o a
-`BURNABLES` em `scripts/main.gd`. A tora e o escudo foram feitos com Codex (referências e texturas),
-Blender (`tools/modelos/*.py`) e ArtCraft TextureCraft (`tools/modelos/texturizar.sh`).
+`BURNABLES` em `godot/scripts/main.gd`. A tora e o escudo foram feitos com Codex (referências e texturas),
+Blender (`godot/tools/modelos/*.py`) e ArtCraft TextureCraft (`godot/tools/modelos/texturizar.sh`).
 
 ## O corredor do castelo
 
@@ -93,10 +93,10 @@ passo a passo, com os prints intermediários, está no devblog interno ([`docs/d
 
 ![A tocha de parede](media/corredor-tocha.jpg)
 
-O corredor é uma cena do Godot (`scenes/corredor.tscn`): abra no editor para mover, girar, apagar ou
-duplicar tochas (cada uma é uma instância de `scenes/tocha.tscn`) e mexer nas paredes. Cada tocha
+O corredor é uma cena do Godot (`godot/scenes/corredor.tscn`): abra no editor para mover, girar, apagar ou
+duplicar tochas (cada uma é uma instância de `godot/scenes/tocha.tscn`) e mexer nas paredes. Cada tocha
 que estiver na cena ganha a sua chama simulada, até 16. Para rodar só ela, aperte F6 com a cena
-aberta, ou rode `godot --path . scenes/corredor.tscn`. Lá dentro a câmera é livre:
+aberta, ou rode `godot --path godot scenes/corredor.tscn`. Lá dentro a câmera é livre:
 
 | Tecla | Ação |
 |---|---|
@@ -106,7 +106,7 @@ aberta, ou rode `godot --path . scenes/corredor.tscn`. Lá dentro a câmera é l
 | segurar um botão do mouse | olhar em volta |
 | scroll | velocidade |
 
-Entre as tochas há quatro escudos de aço polido (`scenes/escudo_aco.tscn`), um teste de sombra e
+Entre as tochas há quatro escudos de aço polido (`godot/scenes/escudo_aco.tscn`), um teste de sombra e
 reflexo. Cada um reflete a chama simulada da tocha em frente (o material refaz o raymarch do fogo
 ao longo do raio refletido), reflete o corredor (SSR e uma sonda de reflexo) e faz sombra das tochas
 na parede.
@@ -119,11 +119,11 @@ Precisa do Godot 4.8, renderizador Forward+ e uma GPU com Vulkan. Escolha **Drac
 ou abra direto a partir da pasta do projeto:
 
 ```powershell
-godot --path . -- --cena=dragao
+godot --path godot -- --cena=dragao
 ```
 
 ```powershell
-godot --path . -- --cena=corredor
+godot --path godot -- --cena=corredor
 ```
 
 | Tecla | Ação |
@@ -161,10 +161,10 @@ Até o `inferno` a simulação fica em 60 passos por segundo. O original em thre
 
 ### Linha de comando
 
-Os argumentos do projeto vêm depois de `--` (lista completa no topo de `scripts/fire_app.gd`):
+Os argumentos do projeto vêm depois de `--` (lista completa no topo de `godot/scripts/fire_app.gd`):
 
 ```powershell
-godot --path . -- --cena=dragao --q=inferno --autofire=1 --cam=ref --profile=4
+godot --path godot -- --cena=dragao --q=inferno --autofire=1 --cam=ref --profile=4
 ```
 
 `--profile=N` imprime a cada N segundos o fps, os passos por segundo e o tempo de GPU de cada etapa;
@@ -218,7 +218,7 @@ O que o projeto em three.js não tem:
 
 | original (three.js + WebGPU) | Godot |
 |---|---|
-| kernels em TSL | compute shaders GLSL (`shaders/compute/*.comp`) no `RenderingDevice` |
+| kernels em TSL | compute shaders GLSL (`godot/shaders/compute/*.comp`) no `RenderingDevice` |
 | raymarch lia a profundidade do frame anterior | `CompositorEffect` lê a profundidade do frame atual e compõe no buffer HDR antes do glow |
 | calor da pedra por vértice na CPU | compute shaders para qualquer malha (calor, derretimento, queima, normais, volume de distância para o fluido) |
 | corpo do dragão refeito na CPU a cada frame | tubo montado no shader de vértice sobre a espinha animada |
@@ -233,16 +233,16 @@ luz pré-difundida, salto de vazio, cor de corpo negro) são os mesmos do README
 
 | pasta | conteúdo |
 |---|---|
-| `scripts/core` | presets e layout (`fire_config.gd`), camada de compute (`gpu_kit.gd`), LUT e ruído |
-| `scripts/sim` | solver de fluido, raymarch, brasas |
-| `scripts/burn` | o que queima: `Burnable` (qualquer malha), `BurnableMaterial`, a pedra procedural |
-| `scripts/fire_app.gd`, `scripts/main.gd` | a base das cenas (laço, argumentos, medição) e a cena do dragão |
+| `godot/scripts/core` | presets e layout (`fire_config.gd`), camada de compute (`gpu_kit.gd`), LUT e ruído |
+| `godot/scripts/sim` | solver de fluido, raymarch, brasas |
+| `godot/scripts/burn` | o que queima: `Burnable` (qualquer malha), `BurnableMaterial`, a pedra procedural |
+| `godot/scripts/fire_app.gd`, `godot/scripts/main.gd` | a base das cenas (laço, argumentos, medição) e a cena do dragão |
 | `scenes` | `main.tscn` (dragão), `corredor.tscn` e `tocha.tscn` (corredor), `burnables` (prefabs dos alvos) |
-| `scripts/scene` | dragão procedural, céu e chão, câmera orbital, câmera livre, o corredor do castelo (`corridor.gd`) |
-| `shaders/compute` | kernels `.comp` (gás, velocidade, luz, volume, alvo que queima, ruído) |
-| `shaders/spatial`, `particles`, `sky`, `inc` | materiais, partículas, céu e includes |
-| `assets/burnables`, `assets/models`, `tools/modelos` | os materiais dos alvos (`.tres`), os modelos e os scripts de Blender e TextureCraft que os refazem |
-| `assets/textures/corredor`, `tools/texturas` | texturas de pedra do corredor e o script que tira os mapas PBR das imagens do Codex |
+| `godot/scripts/scene` | dragão procedural, céu e chão, câmera orbital, câmera livre, o corredor do castelo (`corridor.gd`) |
+| `godot/shaders/compute` | kernels `.comp` (gás, velocidade, luz, volume, alvo que queima, ruído) |
+| `godot/shaders/spatial`, `particles`, `sky`, `inc` | materiais, partículas, céu e includes |
+| `godot/assets/burnables`, `godot/assets/models`, `godot/tools/modelos` | os materiais dos alvos (`.tres`), os modelos e os scripts de Blender e TextureCraft que os refazem |
+| `godot/assets/textures/corredor`, `godot/tools/texturas` | texturas de pedra do corredor e o script que tira os mapas PBR das imagens do Codex |
 | `docs/fisica` | geradores do documento da física: gráficos, prints com e sem, PDFs, diagrama e medições |
 | `docs/devblog` | devblog interno, com os prints intermediários de cada etapa |
 

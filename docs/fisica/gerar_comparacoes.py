@@ -2,7 +2,7 @@
 
 Cada print roda o projeto no preset inferno com uma etapa desligada (ou reduzida) por
 argumento de linha de comando, com a exposição fixa para a luz das imagens ser comparável.
-As capturas brutas ficam em shots/etapas/ (fora do git); as montagens, em docs/media/etapas/
+As capturas brutas ficam em godot/shots/etapas/ (fora do git); as montagens, em docs/media/etapas/
 (<nome>.jpg com rótulos em português, <nome>.en.jpg em inglês).
 
     python docs/fisica/gerar_comparacoes.py              # captura e monta
@@ -15,7 +15,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RAW = os.path.join(ROOT, "shots", "etapas")
+PROJETO = os.path.join(ROOT, "godot")
+RAW = os.path.join(PROJETO, "shots", "etapas")
 OUT = os.path.join(ROOT, "docs", "media", "etapas")
 GODOT = os.environ.get("GODOT", r"D:\Godot Global\Godot_4.8_Engine\Godot_v4.8-stable_win64_console.exe")
 
@@ -63,7 +64,7 @@ def capturar():
     os.makedirs(RAW, exist_ok=True)
     for nome, extra in CAPTURAS.items():
         png = os.path.join(RAW, nome + ".png")
-        cmd = [GODOT, "--path", ROOT, "--"] + BASE + extra + ["--shot=" + png]
+        cmd = [GODOT, "--path", PROJETO, "--"] + BASE + extra + ["--shot=" + png]
         print("capturando", nome, flush=True)
         with open(os.path.join(RAW, nome + ".txt"), "w", encoding="utf-8") as log:
             subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
