@@ -39,6 +39,12 @@ de desenho (`.gdshaderinc`) de lá são convertidos para WGSL e, as de desenho, 
 `-- --webgl` roda `api`, `burn`, `contact`, `shots`, `perf` e `site` sem WebGPU; `-- --gpu=integrada` usa a placa integrada.
 O caminho do Godot e do Chrome pode vir de `GODOT=` e `CHROME=`.
 
+## Publicação
+
+Cada entrada na `master` publica o site em https://alan-araya.github.io/AnyFire/, depois das verificações (`publish`, em
+`../.github/workflows/web.yml`). O que entra em `examples/` vai a público. A licença das bibliotecas que vão dentro do JavaScript sai em
+`licenses.txt`, feito pelo Vite. O pacote no npm é outra coisa: publica-se à mão, com a conta do Alan.
+
 ## Ao mexer
 
 - **Mudou um kernel, um `.gdshaderinc`, um perfil ou um prefab do addon?** `npm run generate`, depois `parity` e `logic`. No shader do

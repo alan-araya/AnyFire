@@ -7,6 +7,7 @@
 	"The same fire in both engines, step for step": "El mismo fuego en los dos motores, paso a paso",
 	"The dragon where it all began, in its own project": "El dragón donde empezó todo, en su propio proyecto",
 	"Use it in your project": "Úsalo en tu proyecto",
+	"Licenses": "Licencias",
 	"auto": "automática",
 	"No WebGPU in this browser: the scenes open with drawn flames instead of simulated ones.": "Este navegador no tiene WebGPU: las escenas se abren con llamas dibujadas en lugar de simuladas.",
 	"The browser is using the integrated GPU. If this computer has a faster one, choose it in Windows Settings, System, Display, Graphics.": "El navegador está usando la gráfica integrada. Si este equipo tiene otra más rápida, elígela en Configuración de Windows, Sistema, Pantalla, Gráficos.",

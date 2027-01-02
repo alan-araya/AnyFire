@@ -12,6 +12,8 @@
 
 ![Uma tocha em movimento, uma bola de fogo, uma explosão, um lança-chamas, uma casa em chamas e um dragão](docs/media/anyfire.webp)
 
+**[Abra os exemplos no navegador](https://alan-araya.github.io/AnyFire/?lang=pt)**: nove cenas, um editor de perfis e as duas engines lado a lado, sem instalar nada.
+
 Nada aqui é sprite nem animação pronta: cada chama é uma pequena simulação de fluido rodando na GPU. Ela fica para trás
 quando você balança a tocha, contorna a coluna, ilumina a parede ao lado e põe fogo no caixote em que encosta.
 
@@ -120,8 +122,8 @@ Um perfil feito num abre no outro: os exemplos têm um editor que mostra a chama
 ## As cenas
 
 No Godot, abra `godot/project.godot` no editor e aperte F5, ou rode `godot --path godot` na pasta do repositório. No navegador,
-`npm run dev` em `web`: as nove cenas do AnyFire também estão lá (a Dracarys e o corredor, só no Godot). O menu começa em
-inglês; troque o idioma no painel da direita.
+[abra o site](https://alan-araya.github.io/AnyFire/?lang=pt): as nove cenas do AnyFire também estão lá (a Dracarys e o corredor, só no Godot).
+No Godot, o menu começa em inglês; troque o idioma no painel da direita.
 
 | | | |
 |---|---|---|

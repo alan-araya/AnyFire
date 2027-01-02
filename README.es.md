@@ -12,6 +12,8 @@
 
 ![Una antorcha en movimiento, una bola de fuego, una explosión, un lanzallamas, una casa en llamas y un dragón](docs/media/anyfire.webp)
 
+**[Abre los ejemplos en el navegador](https://alan-araya.github.io/AnyFire/?lang=es)**: nueve escenas, un editor de perfiles y los dos motores lado a lado, sin instalar nada.
+
 Aquí no hay sprites ni animaciones pregrabadas: cada llama es una pequeña simulación de fluido que corre en la GPU. Se queda
 atrás cuando agitas la antorcha, rodea la columna, ilumina la pared de al lado y prende fuego a la caja que toca.
 
@@ -122,8 +124,8 @@ para los dos.
 ## Las escenas
 
 En Godot, abre `godot/project.godot` en el editor y pulsa F5, o ejecuta `godot --path godot` en la carpeta del repositorio. En el
-navegador, `npm run dev` en `web`: las nueve escenas de AnyFire también están ahí (Dracarys y el pasillo, solo en Godot). El
-menú empieza en inglés; cambia el idioma en el panel de la derecha.
+navegador, [abre el sitio](https://alan-araya.github.io/AnyFire/?lang=es): las nueve escenas de AnyFire también están ahí (Dracarys y el pasillo, solo en
+Godot). En Godot, el menú empieza en inglés; cambia el idioma en el panel de la derecha.
 
 | | | |
 |---|---|---|

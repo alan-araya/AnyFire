@@ -14,6 +14,8 @@ around solids, lights its surroundings and sets fire to what it touches.
 
 *The same step of the same fire: in each picture, Godot on the left and three.js on the right.*
 
+**[Open the examples in your browser](https://alan-araya.github.io/AnyFire/)**
+
 ## Install
 
 ```
@@ -193,8 +195,8 @@ scene.add(new AnyFire(green));
 green.set({ brightness: 3 });      // while it burns
 ```
 
-The examples have a **profile editor** that shows the flame while you change it. It saves the profile as `.json`, as code or
-as a Godot `.tres`, and opens any of the files:
+The examples have a **[profile editor](https://alan-araya.github.io/AnyFire/editor.html)** that shows the flame while you
+change it. It saves the profile as `.json`, as code or as a Godot `.tres`, and opens any of the files:
 
 ```js
 const mine = AnyFireProfile.parse(await (await fetch('/my_fire.tres')).text());      // or .json

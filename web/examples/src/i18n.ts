@@ -22,14 +22,16 @@ const tables: Record<Locale, Record<string, string>> = { en: {}, pt: { ...po(ptP
 const query = new URLSearchParams(location.search);
 const known = (s: string | null): Locale | null => LOCALES.find(([l]) => s?.toLowerCase().startsWith(l))?.[0] ?? null;
 
-/** O padrão é inglês, seja qual for o idioma do navegador; o que o menu escolher fica guardado. */
-export let locale: Locale = known(query.get('lang')) ?? known(localStorage.getItem('anyfire-lang')) ?? 'en';
+/** O padrão é inglês, seja qual for o idioma do navegador. O que vier no endereço (?lang=pt) ou for escolhido no menu fica guardado. */
+const asked = known(query.get('lang'));
+export let locale: Locale = asked ?? known(localStorage.getItem('anyfire-lang')) ?? 'en';
 
 export function choose(l: Locale): void {
 	locale = l;
 	localStorage.setItem('anyfire-lang', l);
 	document.documentElement.lang = l;
 }
+if (asked) choose(asked);
 document.documentElement.lang = locale;
 
 /** Os textos pedidos que não têm tradução: o tools/i18n.mjs lê daqui. */
